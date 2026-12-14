@@ -1,0 +1,169 @@
+# ESP32 Alarm System - Project Configuration Options
+
+menu "ESP32 Alarm System Configuration"
+
+# Core feature toggles
+config ALARM_HAS_WIFI
+    bool "Enable WiFi Support"
+    default y if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C6
+    default n if CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4 || CONFIG_IDF_TARGET_ESP32P4
+    help
+        Enable WiFi as secondary/fallback communication.
+        Not available on ESP32-H2/H4/P4 (no WiFi radio).
+
+config ALARM_HAS_ETHERNET
+    bool "Enable Ethernet Support"
+    default y
+    help
+        Enable Ethernet (LAN8720/DP83848) as primary communication.
+        Requires external PHY.
+
+config ALARM_HAS_CAN
+    bool "Enable CAN Bus Support"
+    default y if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4 || CONFIG_IDF_TARGET_ESP32P4
+    default n if CONFIG_IDF_TARGET_ESP32S2
+    help
+        Enable CAN bus (TWAI driver) for sensor communication.
+        Not available on ESP32-S2.
+
+config ALARM_HAS_RS485
+    bool "Enable RS-485 Support"
+    default y
+    help
+        Enable RS-485 (Modbus RTU + custom) via UART.
+
+config ALARM_HAS_RF
+    bool "Enable RF 433/868 MHz Support"
+    default y
+    help
+        Enable RF communication via CC1101 (SPI) or simple OOK RX.
+
+config ALARM_HAS_WIEGAND
+    bool "Enable Wiegand Support"
+    default y
+    help
+        Enable Wiegand interface for access control readers.
+
+config ALARM_HAS_PSRAM
+    bool "Enable PSRAM Support"
+    default y if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4
+    default n if CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4
+    help
+        Enable PSRAM for larger buffers (web server, logging).
+
+config ALARM_MAX_ZONES
+    int "Maximum Number of Zones"
+    range 8 256
+    default 64
+    help
+        Maximum zones supported (affects memory allocation).
+
+config ALARM_MAX_EXPANSORS
+    int "Maximum Number of Expansors"
+    range 1 16
+    default 8
+    help
+        Maximum expansor modules on SPI bus.
+
+config ALARM_MAX_RF_REMOTES
+    int "Maximum RF Remotes"
+    range 1 128
+    default 32
+    help
+        Maximum enrolled RF remotes.
+
+config ALARM_MAX_WIEGAND_CARDS
+    int "Maximum Wiegand Cards"
+    range 1 1024
+    default 256
+    help
+        Maximum enrolled Wiegand cards/tags.
+
+config ALARM_MAX_USERS
+    int "Maximum Users (PINs)"
+    range 1 256
+    default 64
+    help
+        Maximum system users with PINs.
+
+# RTC Selection
+choice
+    prompt "RTC Type"
+    default ALARM_RTC_DS3231
+    help
+        Select RTC chip. DS3231 uses I2C, others use SPI.
+    
+    config ALARM_RTC_DS3234
+        bool "DS3234 (SPI, temp compensated, 32kHz out, alarms)"
+    
+    config ALARM_RTC_PCF2129
+        bool "PCF2129/PCF2127 (SPI, temp compensated, battery switchover)"
+    
+    config ALARM_RTC_DS1305
+        bool "DS1305/DS1306 (SPI, trickle charge, alarms)"
+    
+    config ALARM_RTC_DS1302
+        bool "DS1302 (SPI 3-wire, trickle charge)"
+    
+    config ALARM_RTC_DS3231
+        bool "DS3231 (I2C, temp compensated, 32kHz out, alarms)"
+    
+    config ALARM_RTC_NONE
+        bool "No Hardware RTC (use ESP32 internal RTC only)"
+
+endchoice
+
+# Logging
+config ALARM_LOG_SIZE_KB
+    int "Event Log Size (KB)"
+    range 64 2048
+    default 512
+    help
+        Size of circular event log in LittleFS.
+
+config ALARM_LOG_FORWARD_MQTT
+    bool "Forward Logs to MQTT"
+    default y
+    help
+        Publish events to MQTT topic.
+
+config ALARM_LOG_FORWARD_SYSLOG
+    bool "Forward Logs to Syslog (UDP)"
+    default n
+    help
+        Send events to syslog server (RFC 5424).
+
+config ALARM_LOG_FORWARD_WEBHOOK
+    bool "Forward Logs to HTTP Webhook"
+    default n
+    help
+        POST events to configured webhook URL.
+
+# Security
+config ALARM_HTTPS_ENABLE
+    bool "Enable HTTPS for Web Interface"
+    default y
+    help
+        Use TLS for web server (self-signed or user cert).
+
+config ALARM_OTA_SIGNED
+    bool "Require Signed OTA Firmware"
+    default y
+    help
+        Verify RSA-2048/ECDSA-P256 signature on OTA update.
+
+config ALARM_PIN_ITERATIONS
+    int "PBKDF2 Iterations for PIN Hashing"
+    range 10000 500000
+    default 100000
+    help
+        Higher = more secure but slower. 100k recommended.
+
+# Debug
+config ALARM_DEBUG_VERBOSE
+    bool "Verbose Debug Logging"
+    default n
+    help
+        Enable detailed debug logs (increases flash usage).
+
+endmenu

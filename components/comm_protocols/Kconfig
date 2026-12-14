@@ -1,0 +1,165 @@
+# Communication Protocols Configuration
+
+menu "Communication Protocols"
+
+# CAN Bus
+if CONFIG_ALARM_HAS_CAN
+    config ALARM_CAN_BITRATE
+        int "CAN Bitrate (bps)"
+        default 250000
+        range 125000 1000000
+        help
+            CAN bus bitrate. Common: 125k, 250k, 500k, 1M.
+
+    config ALARM_CAN_TX_GPIO
+        int "CAN TX GPIO"
+        default 5
+        range 0 48
+        help
+            GPIO for CAN TX.
+
+    config ALARM_CAN_RX_GPIO
+        int "CAN RX GPIO"
+        default 4
+        range 0 48
+        help
+            GPIO for CAN RX.
+
+    config ALARM_CAN_TERMINATION_GPIO
+        int "CAN Termination Control GPIO (-1 for none)"
+        default -1
+        range -1 48
+        help
+            GPIO to control termination resistor (optional).
+endif
+
+# RS-485
+if CONFIG_ALARM_HAS_RS485
+    config ALARM_RS485_UART_NUM
+        int "RS-485 UART Port"
+        default 1
+        range 0 2
+        help
+            UART number for RS-485 (0, 1, or 2).
+
+    config ALARM_RS485_TX_GPIO
+        int "RS-485 TX GPIO"
+        default 17
+        range 0 48
+
+    config ALARM_RS485_RX_GPIO
+        int "RS-485 RX GPIO"
+        default 16
+        range 0 48
+
+    config ALARM_RS485_DE_RE_GPIO
+        int "RS-485 DE/RE GPIO"
+        default 18
+        range 0 48
+        help
+            GPIO for driver enable / receiver enable.
+
+    config ALARM_RS485_BAUDRATE
+        int "RS-485 Baudrate"
+        default 9600
+        range 1200 115200
+        help
+            Modbus RTU baudrate.
+
+    config ALARM_RS485_MODBUS_ADDR
+        int "Modbus Slave Address"
+        default 1
+        range 1 247
+        help
+            Modbus slave address for this device.
+endif
+
+# RF 433/868 MHz
+if CONFIG_ALARM_HAS_RF
+    choice
+        prompt "RF Hardware"
+        default ALARM_RF_CC1101
+        
+        config ALARM_RF_CC1101
+            bool "CC1101 (SPI, recommended)"
+        
+        config ALARM_RF_SIMPLE_OOK
+            bool "Simple OOK/FSK RX (GPIO interrupt)"
+    endchoice
+
+    if CONFIG_ALARM_RF_CC1101
+        config ALARM_RF_CC1101_SPI_HOST
+            int "CC1101 SPI Host"
+            default 2
+            range 1 3
+            help
+                SPI host (VSPI=2, HSPI=3 typically).
+        
+        config ALARM_RF_CC1101_CS_GPIO
+            int "CC1101 CS GPIO"
+            default 15
+            range 0 48
+        
+        config ALARM_RF_CC1101_GDO0_GPIO
+            int "CC1101 GDO0 GPIO (interrupt)"
+            default 27
+            range 0 48
+        
+        config ALARM_RF_CC1101_GDO2_GPIO
+            int "CC1101 GDO2 GPIO (optional)"
+            default -1
+            range -1 48
+        
+        config ALARM_RF_FREQUENCY
+            int "RF Frequency (MHz)"
+            default 433
+            range 300 928
+            help
+                433 or 868 MHz band.
+    endif
+
+    config ALARM_RF_KEELOQ_ENABLE
+        bool "Enable Keeloq/HCS301 Rolling Code Support"
+        default y
+        help
+            Decrypt rolling code remotes (needs manufacturer key).
+
+    config ALARM_RF_AES_ENABLE
+        bool "Enable Custom AES-128 Encrypted Protocol"
+        default y
+        help
+            Support custom encrypted RF protocol.
+endif
+
+# Wiegand
+if CONFIG_ALARM_HAS_WIEGAND
+    config ALARM_WIEGAND_D0_GPIO
+        int "Wiegand D0 GPIO"
+        default 34
+        range 0 48
+        help
+            Data 0 line (input, interrupt capable).
+
+    config ALARM_WIEGAND_D1_GPIO
+        int "Wiegand D1 GPIO"
+        default 35
+        range 0 48
+        help
+            Data 1 line (input, interrupt capable).
+
+    config ALARM_WIEGAND_MAX_BITS
+        int "Maximum Wiegand Bits"
+        default 50
+        range 26 64
+        help
+            Support up to this many bits (26, 34, 37, 42, 50).
+
+    config ALARM_WIEGAND_GAP_MS
+        int "Inter-card Gap Timeout (ms)"
+        default 50
+        range 20 200
+        help
+            Timeout to consider card read complete.
+endif
+
+endmenu

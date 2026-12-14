@@ -1,0 +1,80 @@
+# Alarm Core Configuration
+
+menu "Alarm Core Settings"
+
+config ALARM_EXIT_DELAY_MIN
+    int "Minimum Exit Delay (seconds)"
+    range 10 60
+    default 30
+    help
+        Shortest allowed exit delay.
+
+config ALARM_EXIT_DELAY_MAX
+    int "Maximum Exit Delay (seconds)"
+    range 60 300
+    default 300
+    help
+        Longest allowed exit delay.
+
+config ALARM_ENTRY_DELAY_MIN
+    int "Minimum Entry Delay (seconds)"
+    range 5 30
+    default 10
+    help
+        Shortest allowed entry delay.
+
+config ALARM_ENTRY_DELAY_MAX
+    int "Maximum Entry Delay (seconds)"
+    range 30 120
+    default 60
+    help
+        Longest allowed entry delay.
+
+config ALARM_SIREN_TIMEOUT_MIN
+    int "Minimum Siren Timeout (seconds)"
+    range 30 120
+    default 60
+    help
+        Shortest allowed siren duration.
+
+config ALARM_SIREN_TIMEOUT_MAX
+    int "Maximum Siren Timeout (seconds)"
+    range 120 900
+    default 300
+    help
+        Longest allowed siren duration (regulatory limit often 15 min).
+
+config ALARM_LOCKOUT_ATTEMPTS
+    int "Failed Attempts Before Lockout"
+    range 3 10
+    default 5
+    help
+        Number of failed disarm attempts before lockout.
+
+config ALARM_LOCKOUT_DURATION_MIN
+    int "Minimum Lockout Duration (minutes)"
+    range 1 10
+    default 5
+    help
+        Shortest lockout period.
+
+config ALARM_LOCKOUT_DURATION_MAX
+    int "Maximum Lockout Duration (minutes)"
+    range 10 60
+    default 30
+    help
+        Longest lockout period.
+
+config ALARM_AUTO_REARM
+    bool "Enable Auto-Rearm After Siren Timeout"
+    default n
+    help
+        Automatically re-arm after siren times out (if no new triggers).
+
+config ALARM_AUTO_UNBYPASS_ON_DISARM
+    bool "Auto-Unbypass Zones on Disarm"
+    default y
+    help
+        Clear all zone bypasses when system is disarmed.
+
+endmenu

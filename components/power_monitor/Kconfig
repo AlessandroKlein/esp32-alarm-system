@@ -1,0 +1,83 @@
+# Power Monitor Configuration
+
+menu "Power Monitoring Settings"
+
+config ALARM_POWER_MAINS_GPIO
+    int "Mains Detect GPIO (-1 for ADC)"
+    default -1
+    range -1 48
+    help
+        GPIO for mains present detection (optocoupler). -1 = use ADC.
+
+config ALARM_POWER_MAINS_ADC_CHANNEL
+    int "Mains ADC Channel (if GPIO = -1)"
+    default 0
+    range 0 7
+    help
+        ADC channel on expansor for mains voltage.
+
+config ALARM_POWER_BATTERY_ADC_CHANNEL
+    int "Battery Voltage ADC Channel"
+    default 1
+    range 0 7
+    help
+        ADC channel on expansor for battery voltage.
+
+config ALARM_POWER_BATTERY_NOMINAL_V
+    float "Nominal Battery Voltage (V)"
+    default 12.0
+    range 6.0 48.0
+    help
+        Nominal battery voltage (12V, 24V, etc.).
+
+config ALARM_POWER_BATTERY_LOW_V
+    float "Battery Low Threshold (V)"
+    default 11.5
+    range 5.0 40.0
+    help
+        Voltage for BATTERY_LOW event.
+
+config ALARM_POWER_BATTERY_CRITICAL_V
+    float "Battery Critical Threshold (V)"
+    default 10.5
+    range 5.0 40.0
+    help
+        Voltage for BATTERY_CRITICAL event.
+
+config ALARM_POWER_BATTERY_CAPACITY_AH
+    float "Battery Capacity (Ah)"
+    default 7.0
+    range 1.0 200.0
+    help
+        Battery capacity for runtime estimation.
+
+config ALARM_POWER_POLL_INTERVAL_MS
+    int "Power Monitor Poll Interval (ms)"
+    default 5000
+    range 1000 60000
+    help
+        How often to check power status.
+
+# Siren
+config ALARM_SIREN_GPIO
+    int "Siren Output GPIO"
+    default 2
+    range 0 48
+    help
+        GPIO for siren control (via expansor or native).
+
+config ALARM_SIREN_PWM_FREQ_HZ
+    int "Siren PWM Frequency (Hz)"
+    default 1000
+    range 100 10000
+    help
+        PWM frequency for siren patterns.
+
+config ALARM_SIREN_TAMPER_ADC_CHANNEL
+    int "Siren Tamper ADC Channel (-1 for none)"
+    default -1
+    range -1 7
+    help
+        ADC channel to monitor siren current/voltage for tamper.
+
+endmenu

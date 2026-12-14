@@ -1,0 +1,56 @@
+# RTC Driver Configuration
+
+menu "RTC Settings"
+
+config ALARM_RTC_SPI_HOST
+    int "RTC SPI Host (for SPI RTCs)"
+    default 1
+    range 1 3
+    help
+        SPI host for SPI-based RTCs (VSPI=1, HSPI=2 typically).
+
+config ALARM_RTC_SPI_CS_GPIO
+    int "RTC SPI CS GPIO"
+    default 5
+    range 0 48
+    help
+        Chip select for SPI RTC.
+
+config ALARM_RTC_I2C_PORT
+    int "RTC I2C Port (for DS3231)"
+    default 0
+    range 0 1
+    help
+        I2C port for DS3231.
+
+config ALARM_RTC_I2C_SDA_GPIO
+    int "RTC I2C SDA GPIO"
+    default 21
+    range 0 48
+
+config ALARM_RTC_I2C_SCL_GPIO
+    int "RTC I2C SCL GPIO"
+    default 22
+    range 0 48
+
+config ALARM_RTC_SYNC_INTERVAL_HOURS
+    int "NTP to RTC Sync Interval (hours)"
+    default 6
+    range 1 168
+    help
+        How often to sync RTC from NTP.
+
+config ALARM_RTC_DRIFT_THRESHOLD_SEC
+    int "RTC Drift Threshold for Sync (seconds)"
+    default 2
+    range 1 60
+    help
+        Sync RTC if drift exceeds this.
+
+config ALARM_RTC_32KHZ_OUTPUT
+    bool "Enable 32kHz Output on RTC"
+    default y
+    help
+        Output 32kHz clock for external use (if RTC supports it).
+
+endmenu
