@@ -229,6 +229,18 @@ typedef struct {
 #define ALARM_STATE_VERSION 1
 
 // =============================================================================
+// Timer IDs
+// =============================================================================
+typedef enum {
+    ALARM_TIMER_EXIT_DELAY = 0,
+    ALARM_TIMER_ENTRY_DELAY = 1,
+    ALARM_TIMER_SIREN_TIMEOUT = 2,
+    ALARM_TIMER_LOCKOUT = 3,
+    ALARM_TIMER_AUTO_REARM = 4,
+    ALARM_TIMER_MAX
+} alarm_timer_id_t;
+
+// =============================================================================
 // Timer Handles
 // =============================================================================
 typedef struct {

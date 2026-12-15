@@ -4,4 +4,4 @@ idf_component_register(SRCS "expansor_spi.c"
                                "expansor_max31855.c"
                        INCLUDE_DIRS "."
                        REQUIRES sensor_interface
-                       PRIV_REQUIRES driver freertos spi_master)
+                       PRIV_REQUIRES driver freertos)

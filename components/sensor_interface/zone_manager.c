@@ -366,3 +366,46 @@ esp_err_t zone_manager_validate_config(const zone_config_t *config)
     if (config->gpio_pin > 48 && config->gpio_pin != 0xFF) return ESP_ERR_INVALID_ARG;
     return ESP_OK;
 }
+
+// Restore bypass bitmap from NVS
+esp_err_t zone_manager_restore_bypass_bitmap(uint8_t index, uint32_t bitmap)
+{
+    if (index >= 8) return ESP_ERR_INVALID_ARG;
+    
+    if (xSemaphoreTake(s_zone_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+    
+    // Apply bypass bitmap to zones
+    for (int i = 1; i <= CONFIG_ALARM_MAX_ZONES; i++) {
+        uint32_t bit = (1u << ((i - 1) % 32));
+        if (bitmap & bit) {
+            s_zones[i].bypassed = true;
+        }
+    }
+    
+    xSemaphoreGive(s_zone_mutex);
+    return ESP_OK;
+}
+
+// Get bypass bitmap for NVS storage
+uint32_t zone_manager_get_bypass_bitmap(uint8_t index)
+{
+    if (index >= 8) return 0;
+    
+    uint32_t bitmap = 0;
+    
+    if (xSemaphoreTake(s_zone_mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
+        return 0;
+    }
+    
+    for (int i = 1; i <= CONFIG_ALARM_MAX_ZONES; i++) {
+        uint32_t bit = (1u << ((i - 1) % 32));
+        if (s_zones[i].bypassed) {
+            bitmap |= bit;
+        }
+    }
+    
+    xSemaphoreGive(s_zone_mutex);
+    return bitmap;
+}

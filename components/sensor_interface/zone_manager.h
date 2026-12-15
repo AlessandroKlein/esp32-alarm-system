@@ -25,6 +25,10 @@ int8_t zone_manager_find_by_expansor_channel(uint8_t expansor_id, uint8_t adc_ch
 uint8_t zone_manager_get_enabled_count(void);
 esp_err_t zone_manager_validate_config(const zone_config_t *config);
 
+// Bypass bitmap functions
+esp_err_t zone_manager_restore_bypass_bitmap(uint8_t index, uint32_t bitmap);
+uint32_t zone_manager_get_bypass_bitmap(uint8_t index);
+
 #ifdef __cplusplus
 }
 #endif

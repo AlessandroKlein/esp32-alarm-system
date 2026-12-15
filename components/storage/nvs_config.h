@@ -95,7 +95,7 @@ esp_err_t nvs_config_init(void);
 
 esp_err_t nvs_save_alarm_state_persist(const alarm_state_persist_t *state);
 esp_err_t nvs_load_alarm_state_persist(alarm_state_persist_t *state);
-esp_err_t nvs_save_alarm_state(alarm_state_t state);
+esp_err_t nvs_save_alarm_state_simple(alarm_state_t state);
 esp_err_t nvs_load_alarm_state(alarm_state_t *state);
 esp_err_t nvs_save_event_counter(uint32_t counter);
 esp_err_t nvs_load_event_counter(uint32_t *counter);

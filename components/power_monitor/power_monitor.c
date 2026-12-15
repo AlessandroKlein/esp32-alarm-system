@@ -34,10 +34,11 @@ esp_err_t power_monitor_init(void)
 
     s_ctx.mains_adc_channel = CONFIG_ALARM_POWER_MAINS_ADC_CHANNEL;
     s_ctx.battery_adc_channel = CONFIG_ALARM_POWER_BATTERY_ADC_CHANNEL;
-    s_ctx.battery_nominal_v = CONFIG_ALARM_POWER_BATTERY_NOMINAL_V;
-    s_ctx.battery_low_v = CONFIG_ALARM_POWER_BATTERY_LOW_V;
-    s_ctx.battery_critical_v = CONFIG_ALARM_POWER_BATTERY_CRITICAL_V;
-    s_ctx.battery_capacity_ah = CONFIG_ALARM_POWER_BATTERY_CAPACITY_AH;
+    // Config values are in 0.1V units, convert to float
+    s_ctx.battery_nominal_v = CONFIG_ALARM_POWER_BATTERY_NOMINAL_V / 10.0f;
+    s_ctx.battery_low_v = CONFIG_ALARM_POWER_BATTERY_LOW_V / 10.0f;
+    s_ctx.battery_critical_v = CONFIG_ALARM_POWER_BATTERY_CRITICAL_V / 10.0f;
+    s_ctx.battery_capacity_ah = CONFIG_ALARM_POWER_BATTERY_CAPACITY_AH / 10.0f;
     s_ctx.expansor_id = 0; // First ADC expansor
     s_ctx.last_mains_state = -1;
     s_ctx.mains_present = true;

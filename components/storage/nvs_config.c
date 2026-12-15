@@ -84,7 +84,7 @@ esp_err_t nvs_load_alarm_state_persist(alarm_state_persist_t *state)
 }
 
 // Save just the alarm state enum (simplified)
-esp_err_t nvs_save_alarm_state(alarm_state_t state)
+esp_err_t nvs_save_alarm_state_simple(alarm_state_t state)
 {
     alarm_state_persist_t persist;
     esp_err_t ret = nvs_load_alarm_state_persist(&persist);

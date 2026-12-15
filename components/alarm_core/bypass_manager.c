@@ -7,6 +7,7 @@
 #include "zone_manager.h"
 #include "nvs_config.h"
 #include "log_buffer.h"
+#include "rtc_abstraction.h"
 #include "esp_log.h"
 #include <string.h>
 
@@ -82,12 +83,6 @@ uint32_t zone_get_bypass_bitmap(uint8_t index)
     return 0;
 }
 
-void zone_manager_restore_bypass_bitmap(uint8_t index, uint32_t bitmap)
-{
-    if (index < 8) {
-        s_bypass_bitmap[index] = bitmap;
-    }
-}
 
 // Force arm - arm with bypassed zones
 esp_err_t alarm_force_arm(arm_mode_t mode)

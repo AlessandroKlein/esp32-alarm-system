@@ -24,32 +24,32 @@ config ALARM_POWER_BATTERY_ADC_CHANNEL
         ADC channel on expansor for battery voltage.
 
 config ALARM_POWER_BATTERY_NOMINAL_V
-    float "Nominal Battery Voltage (V)"
-    default 12.0
-    range 6.0 48.0
+    int "Nominal Battery Voltage (x0.1V)"
+    default 120
+    range 60 480
     help
-        Nominal battery voltage (12V, 24V, etc.).
+        Nominal battery voltage in 0.1V units (12V = 120, 24V = 240).
 
 config ALARM_POWER_BATTERY_LOW_V
-    float "Battery Low Threshold (V)"
-    default 11.5
-    range 5.0 40.0
+    int "Battery Low Threshold (x0.1V)"
+    default 115
+    range 50 400
     help
-        Voltage for BATTERY_LOW event.
+        Voltage for BATTERY_LOW event in 0.1V units (11.5V = 115).
 
 config ALARM_POWER_BATTERY_CRITICAL_V
-    float "Battery Critical Threshold (V)"
-    default 10.5
-    range 5.0 40.0
+    int "Battery Critical Threshold (x0.1V)"
+    default 105
+    range 50 400
     help
-        Voltage for BATTERY_CRITICAL event.
+        Voltage for BATTERY_CRITICAL event in 0.1V units (10.5V = 105).
 
 config ALARM_POWER_BATTERY_CAPACITY_AH
-    float "Battery Capacity (Ah)"
-    default 7.0
-    range 1.0 200.0
+    int "Battery Capacity (x0.1Ah)"
+    default 70
+    range 10 2000
     help
-        Battery capacity for runtime estimation.
+        Battery capacity in 0.1Ah units (7Ah = 70).
 
 config ALARM_POWER_POLL_INTERVAL_MS
     int "Power Monitor Poll Interval (ms)"

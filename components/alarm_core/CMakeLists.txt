@@ -4,5 +4,5 @@ idf_component_register(SRCS "alarm_state_machine.c"
                                "bypass_manager.c"
                                "health_monitor.c"
                        INCLUDE_DIRS "."
-                       REQUIRES sensor_interface storage rtc_driver power_monitor
-                       PRIV_REQUIRES freertos esp_timer nvs_flash)
+                       REQUIRES sensor_interface storage rtc_driver power_monitor json
+                       PRIV_REQUIRES freertos esp_timer nvs_flash driver)

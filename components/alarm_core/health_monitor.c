@@ -4,13 +4,19 @@
  */
 
 #include "health_monitor.h"
+#include "alarm_types.h"
+#include "log_buffer.h"
+#include "rtc_abstraction.h"
 #include "esp_log.h"
 #include "esp_task_wdt.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/gpio.h"
+#include "freertos/queue.h"
 #include <string.h>
+
+// External declarations
+extern QueueHandle_t g_alarm_event_queue;
 
 static const char *TAG = "health";
 

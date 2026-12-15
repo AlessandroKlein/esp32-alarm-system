@@ -9,6 +9,7 @@
 #include "log_buffer.h"
 #include "power_monitor.h"
 #include "siren_control.h"
+#include "rtc_abstraction.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -16,6 +17,10 @@
 #include "freertos/timers.h"
 #include "freertos/semphr.h"
 #include <string.h>
+
+// External declarations
+extern QueueHandle_t g_alarm_event_queue;
+extern QueueHandle_t g_config_change_queue;
 
 static const char *TAG = "alarm_sm";
 
@@ -365,8 +370,15 @@ esp_err_t alarm_trigger(uint8_t zone_id, event_type_t type)
     }
 
     if (s_ctx.current_state == STATE_TRIGGERED) {
+        // Check if zone is FIRE type for siren pattern
+        zone_config_t config;
+        bool is_fire = false;
+        if (zone_manager_get_config(zone_id, &config) == ESP_OK) {
+            is_fire = (config.response == ZONE_RESPONSE_FIRE);
+        }
+        
         // Start siren
-        siren_control_start(type == ZONE_RESPONSE_FIRE ? SIREN_PATTERN_TEMPORAL3 : SIREN_PATTERN_CONTINUOUS);
+        siren_control_start(is_fire ? SIREN_PATTERN_TEMPORAL3 : SIREN_PATTERN_CONTINUOUS);
         s_ctx.siren_active = true;
         alarm_start_siren_timeout(s_ctx.siren_timeout_sec);
 
