@@ -20,6 +20,9 @@ extern QueueHandle_t g_alarm_event_queue;
 
 static const char *TAG = "health";
 
+// Forward declaration
+void health_monitor_task(void *pvParameters);
+
 static struct {
     bool initialized;
     TaskHandle_t monitor_task;
