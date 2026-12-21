@@ -78,6 +78,7 @@ C / C++ & PlatformIO (Sistemas Embebidos)
 .pioenvs/
 .piolibdeps/
 .clang-d/
+sdkconfig
 *.o
 *.obj
 *.elf

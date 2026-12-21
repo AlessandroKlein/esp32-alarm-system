@@ -26,17 +26,679 @@ config ALARM_HAS_CAN
         Enable CAN bus (TWAI driver) for sensor communication.
         Not available on ESP32-S2.
 
+if ALARM_HAS_CAN
+
+config ALARM_CAN_TX_GPIO
+    int "CAN TX GPIO"
+    range 0 48
+    default 5 if CONFIG_IDF_TARGET_ESP32
+    default 5 if CONFIG_IDF_TARGET_ESP32S3
+    default 10 if CONFIG_IDF_TARGET_ESP32C6
+    default 4 if CONFIG_IDF_TARGET_ESP32H2
+    default 4 if CONFIG_IDF_TARGET_ESP32H4
+    default 0 if CONFIG_IDF_TARGET_ESP32P4
+    help
+        GPIO for CAN TX.
+
+config ALARM_CAN_RX_GPIO
+    int "CAN RX GPIO"
+    range 0 48
+    default 4 if CONFIG_IDF_TARGET_ESP32
+    default 4 if CONFIG_IDF_TARGET_ESP32S3
+    default 9 if CONFIG_IDF_TARGET_ESP32C6
+    default 3 if CONFIG_IDF_TARGET_ESP32H2
+    default 3 if CONFIG_IDF_TARGET_ESP32H4
+    default 1 if CONFIG_IDF_TARGET_ESP32P4
+    help
+        GPIO for CAN RX.
+
+config ALARM_CAN_BITRATE
+    int "CAN Bitrate (bps)"
+    range 10000 1000000
+    default 125000
+    help
+        CAN bus bitrate. Common: 125000, 250000, 500000, 1000000.
+
+endif
+
 config ALARM_HAS_RS485
     bool "Enable RS-485 Support"
     default y
     help
         Enable RS-485 (Modbus RTU + custom) via UART.
 
+if ALARM_HAS_RS485
+
+config ALARM_RS485_UART_NUM
+    int "UART Number for RS-485"
+    range 0 2
+    default 1
+    help
+        UART peripheral for RS-485 (0, 1, or 2).
+
+config ALARM_RS485_TX_GPIO
+    int "RS-485 TX GPIO"
+    range 0 48
+    default 17
+    help
+        GPIO for RS-485 TX (UART TX).
+
+config ALARM_RS485_RX_GPIO
+    int "RS-485 RX GPIO"
+    range 0 48
+    default 16
+    help
+        GPIO for RS-485 RX (UART RX).
+
+config ALARM_RS485_DE_RE_GPIO
+    int "RS-485 DE/RE GPIO"
+    range -1 48
+    default 18
+    help
+        GPIO for RS-485 driver enable (-1 for auto).
+
+config ALARM_RS485_BAUDRATE
+    int "RS-485 Baudrate"
+    range 1200 115200
+    default 9600
+    help
+        RS-485 baudrate.
+
+endif
+
 config ALARM_HAS_RF
     bool "Enable RF 433/868 MHz Support"
     default y
     help
         Enable RF communication via CC1101 (SPI) or simple OOK RX.
+
+if ALARM_HAS_RF
+
+config ALARM_RF_CC1101_CS_GPIO
+    int "CC1101 CS GPIO"
+    range 0 48
+    default 15
+    help
+        GPIO for CC1101 SPI CS.
+
+config ALARM_RF_CC1101_GDO0_GPIO
+    int "CC1101 GDO0 GPIO"
+    range 0 48
+    default 27
+    help
+        GPIO for CC1101 GDO0 interrupt.
+
+config ALARM_RF_CC1101_GDO2_GPIO
+    int "CC1101 GDO2 GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for CC1101 GDO2 interrupt (-1 = not used).
+
+config ALARM_MAX_RF_REMOTES
+    int "Maximum RF Remotes"
+    range 1 128
+    default 32
+    help
+        Maximum enrolled RF remotes.
+
+config ALARM_RF_CC1101_SPI_HOST
+    int "CC1101 SPI Host"
+    range 2 3
+    default 2
+    help
+        SPI peripheral for CC1101 (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_RF_FREQUENCY
+    int "RF Frequency (MHz)"
+    range 300 1000
+    default 433
+    help
+        RF frequency in MHz (433 or 868).
+
+config ALARM_RF_CC1101_GDO0_GPIO
+    int "CC1101 GDO0 GPIO"
+    range 0 48
+    default 27
+    help
+        GPIO for CC1101 GDO0 interrupt.
+
+config ALARM_RF_CC1101_GDO2_GPIO
+    int "CC1101 GDO2 GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for CC1101 GDO2 interrupt (-1 = not used).
+
+endif
+
+# Expansor SPI
+config ALARM_EXPANSOR_SPI_HOST
+    int "Expansor SPI Host"
+    range 2 3
+    default 2
+    help
+        SPI peripheral for expansor modules (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_EXPANSOR_SPI_CLK_GPIO
+    int "Expansor SPI CLK GPIO"
+    range 0 48
+    default 18
+    help
+        GPIO for expansor SPI CLK.
+
+config ALARM_EXPANSOR_SPI_MISO_GPIO
+    int "Expansor SPI MISO GPIO"
+    range 0 48
+    default 19
+    help
+        GPIO for expansor SPI MISO.
+
+config ALARM_EXPANSOR_SPI_MOSI_GPIO
+    int "Expansor SPI MOSI GPIO"
+    range 0 48
+    default 23
+    help
+        GPIO for expansor SPI MOSI.
+
+config ALARM_EXPANSOR_SPI_CS0_GPIO
+    int "Expansor SPI CS0 GPIO"
+    range 0 48
+    default 5
+    help
+        GPIO for expansor 0 CS (MCP3008/MCP23S17).
+
+config ALARM_EXPANSOR_SPI_CS1_GPIO
+    int "Expansor SPI CS1 GPIO"
+    range 0 48
+    default 6
+    help
+        GPIO for expansor 1 CS.
+
+config ALARM_EXPANSOR_SPI_CS2_GPIO
+    int "Expansor SPI CS2 GPIO"
+    range 0 48
+    default 7
+    help
+        GPIO for expansor 2 CS.
+
+config ALARM_EXPANSOR_SPI_CS3_GPIO
+    int "Expansor SPI CS3 GPIO"
+    range 0 48
+    default 8
+    help
+        GPIO for expansor 3 CS.
+
+config ALARM_EXPANSOR_SPI_CS4_GPIO
+    int "Expansor SPI CS4 GPIO"
+    range 0 48
+    default 9
+    help
+        GPIO for expansor 4 CS.
+
+config ALARM_EXPANSOR_SPI_CS5_GPIO
+    int "Expansor SPI CS5 GPIO"
+    range 0 48
+    default 10
+    help
+        GPIO for expansor 5 CS.
+
+config ALARM_EXPANSOR_SPI_CS6_GPIO
+    int "Expansor SPI CS6 GPIO"
+    range 0 48
+    default 11
+    help
+        GPIO for expansor 6 CS.
+
+config ALARM_EXPANSOR_SPI_CS7_GPIO
+    int "Expansor SPI CS7 GPIO"
+    range 0 48
+    default 12
+    help
+        GPIO for expansor 7 CS.
+
+# RTC SPI
+config ALARM_RTC_SPI_HOST
+    int "RTC SPI Host"
+    range 2 3
+    default 3
+    help
+        SPI peripheral for RTC (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_RTC_SPI_CS_GPIO
+    int "RTC SPI CS GPIO"
+    range 0 48
+    default 5
+    help
+        GPIO for RTC SPI CS (DS3234/PCF2129).
+
+config ALARM_RTC_I2C_PORT
+    int "RTC I2C Port"
+    range 0 1
+    default 0
+    help
+        I2C port for RTC (DS3231): 0 = I2C0, 1 = I2C1.
+
+config ALARM_RTC_I2C_SDA_GPIO
+    int "RTC I2C SDA GPIO"
+    range 0 48
+    default 21
+    help
+        GPIO for RTC I2C SDA.
+
+config ALARM_RTC_I2C_SCL_GPIO
+    int "RTC I2C SCL GPIO"
+    range 0 48
+    default 22
+    help
+        GPIO for RTC I2C SCL.
+
+# RTC Type
+config ALARM_RTC_TYPE
+    int "RTC Driver Type"
+    range 0 5
+    default 0
+    help
+        0 = DS3231 (I2C), 1 = DS3234 (SPI), 2 = PCF2129 (SPI), 3 = DS1305 (SPI), 4 = DS1302 (SPI), 5 = None.
+
+# Wiegand
+config ALARM_WIEGAND_D0_GPIO
+    int "Wiegand D0 GPIO"
+    range 0 48
+    default 34
+    help
+        GPIO for Wiegand D0 (input only).
+
+config ALARM_WIEGAND_D1_GPIO
+    int "Wiegand D1 GPIO"
+    range 0 48
+    default 35
+    help
+        GPIO for Wiegand D1 (input only).
+
+# Power Monitoring
+config ALARM_POWER_MAINS_GPIO
+    int "Mains Detect GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for mains present detection (optocoupler). -1 = use ADC.
+
+config ALARM_POWER_MAINS_ADC_CHANNEL
+    int "Mains ADC Channel"
+    range 0 7
+    default 0
+    help
+        ADC channel on expansor for mains voltage.
+
+config ALARM_POWER_BATTERY_ADC_CHANNEL
+    int "Battery ADC Channel"
+    range 0 7
+    default 1
+    help
+        ADC channel on expansor for battery voltage.
+
+config ALARM_POWER_BATTERY_NOMINAL_V
+    int "Nominal Battery Voltage (x0.1V)"
+    range 60 480
+    default 120
+    help
+        Nominal battery voltage in 0.1V units (12V = 120).
+
+config ALARM_POWER_BATTERY_LOW_V
+    int "Battery Low Threshold (x0.1V)"
+    range 50 400
+    default 115
+    help
+        Battery low threshold in 0.1V units.
+
+config ALARM_POWER_BATTERY_CRITICAL_V
+    int "Battery Critical Threshold (x0.1V)"
+    range 50 400
+    default 105
+    help
+        Battery critical threshold in 0.1V units.
+
+config ALARM_POWER_BATTERY_CAPACITY_AH
+    int "Battery Capacity (x0.1Ah)"
+    range 10 2000
+    default 70
+    help
+        Battery capacity in 0.1Ah units.
+
+config ALARM_POWER_POLL_INTERVAL_MS
+    int "Power Monitor Poll Interval (ms)"
+    range 1000 60000
+    default 5000
+    help
+        How often to check power status.
+
+# Siren
+config ALARM_SIREN_GPIO
+    int "Siren Output GPIO"
+    range 0 48
+    default 2
+    help
+        GPIO for siren control.
+
+config ALARM_SIREN_PWM_FREQ_HZ
+    int "Siren PWM Frequency (Hz)"
+    range 100 10000
+    default 1000
+    help
+        PWM frequency for siren patterns.
+
+config ALARM_SIREN_TAMPER_ADC_CHANNEL
+    int "Siren Tamper ADC Channel"
+    range -1 7
+    default -1
+    help
+        ADC channel to monitor siren current/voltage for tamper.
+
+# Zone Debounce
+config ALARM_ZONE_DEBOUNCE_MIN_MS
+    int "Minimum Zone Debounce (ms)"
+    range 10 500
+    default 50
+    help
+        Minimum debounce time for zones.
+
+config ALARM_ZONE_DEBOUNCE_MAX_MS
+    int "Maximum Zone Debounce (ms)"
+    range 50 5000
+    default 500
+    help
+        Maximum debounce time for zones.
+
+# CAN
+config ALARM_CAN_TERMINATION_GPIO
+    int "CAN Termination Control GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for CAN termination control (-1 = none).
+
+# RF
+config ALARM_RF_CC1101_SPI_HOST
+    int "CC1101 SPI Host"
+    range 2 3
+    default 2
+    help
+        SPI peripheral for CC1101 (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_RF_CC1101_CS_GPIO
+    int "CC1101 CS GPIO"
+    range 0 48
+    default 15
+    help
+        GPIO for CC1101 SPI CS.
+
+config ALARM_RF_CC1101_GDO0_GPIO
+    int "CC1101 GDO0 GPIO"
+    range 0 48
+    default 27
+    help
+        GPIO for CC1101 GDO0 interrupt.
+
+config ALARM_RF_CC1101_GDO2_GPIO
+    int "CC1101 GDO2 GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for CC1101 GDO2 interrupt (-1 = not used).
+
+config ALARM_MAX_RF_REMOTES
+    int "Maximum RF Remotes"
+    range 1 128
+    default 32
+    help
+        Maximum enrolled RF remotes.
+
+# Expansor SPI
+config ALARM_EXPANSOR_SPI_HOST
+    int "Expansor SPI Host"
+    range 2 3
+    default 2
+    help
+        SPI peripheral for expansor modules (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_EXPANSOR_SPI_CLK_GPIO
+    int "Expansor SPI CLK GPIO"
+    range 0 48
+    default 18
+    help
+        GPIO for expansor SPI CLK.
+
+config ALARM_EXPANSOR_SPI_MISO_GPIO
+    int "Expansor SPI MISO GPIO"
+    range 0 48
+    default 19
+    help
+        GPIO for expansor SPI MISO.
+
+config ALARM_EXPANSOR_SPI_MOSI_GPIO
+    int "Expansor SPI MOSI GPIO"
+    range 0 48
+    default 23
+    help
+        GPIO for expansor SPI MOSI.
+
+config ALARM_EXPANSOR_SPI_CS0_GPIO
+    int "Expansor SPI CS0 GPIO"
+    range 0 48
+    default 5
+    help
+        GPIO for expansor 0 CS (MCP3008/MCP23S17).
+
+config ALARM_EXPANSOR_SPI_CS1_GPIO
+    int "Expansor SPI CS1 GPIO"
+    range 0 48
+    default 6
+    help
+        GPIO for expansor 1 CS.
+
+config ALARM_EXPANSOR_SPI_CS2_GPIO
+    int "Expansor SPI CS2 GPIO"
+    range 0 48
+    default 7
+    help
+        GPIO for expansor 2 CS.
+
+config ALARM_EXPANSOR_SPI_CS3_GPIO
+    int "Expansor SPI CS3 GPIO"
+    range 0 48
+    default 8
+    help
+        GPIO for expansor 3 CS.
+
+config ALARM_EXPANSOR_SPI_CS4_GPIO
+    int "Expansor SPI CS4 GPIO"
+    range 0 48
+    default 9
+    help
+        GPIO for expansor 4 CS.
+
+config ALARM_EXPANSOR_SPI_CS5_GPIO
+    int "Expansor SPI CS5 GPIO"
+    range 0 48
+    default 10
+    help
+        GPIO for expansor 5 CS.
+
+config ALARM_EXPANSOR_SPI_CS6_GPIO
+    int "Expansor SPI CS6 GPIO"
+    range 0 48
+    default 11
+    help
+        GPIO for expansor 6 CS.
+
+config ALARM_EXPANSOR_SPI_CS7_GPIO
+    int "Expansor SPI CS7 GPIO"
+    range 0 48
+    default 12
+    help
+        GPIO for expansor 7 CS.
+
+# RTC SPI
+config ALARM_RTC_SPI_HOST
+    int "RTC SPI Host"
+    range 2 3
+    default 3
+    help
+        SPI peripheral for RTC (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+config ALARM_RTC_SPI_CS_GPIO
+    int "RTC SPI CS GPIO"
+    range 0 48
+    default 5
+    help
+        GPIO for RTC SPI CS (DS3234/PCF2129).
+
+config ALARM_RTC_I2C_PORT
+    int "RTC I2C Port"
+    range 0 1
+    default 0
+    help
+        I2C port for RTC (DS3231): 0 = I2C0, 1 = I2C1.
+
+config ALARM_RTC_I2C_SDA_GPIO
+    int "RTC I2C SDA GPIO"
+    range 0 48
+    default 21
+    help
+        GPIO for RTC I2C SDA.
+
+config ALARM_RTC_I2C_SCL_GPIO
+    int "RTC I2C SCL GPIO"
+    range 0 48
+    default 22
+    help
+        GPIO for RTC I2C SCL.
+
+# RTC Type
+config ALARM_RTC_TYPE
+    int "RTC Driver Type"
+    range 0 5
+    default 0
+    help
+        0 = DS3231 (I2C), 1 = DS3234 (SPI), 2 = PCF2129 (SPI), 3 = DS1305 (SPI), 4 = DS1302 (SPI), 5 = None.
+
+# Wiegand
+config ALARM_WIEGAND_D0_GPIO
+    int "Wiegand D0 GPIO"
+    range 0 48
+    default 34
+    help
+        GPIO for Wiegand D0 (input only).
+
+config ALARM_WIEGAND_D1_GPIO
+    int "Wiegand D1 GPIO"
+    range 0 48
+    default 35
+    help
+        GPIO for Wiegand D1 (input only).
+
+# Power Monitoring
+config ALARM_POWER_MAINS_GPIO
+    int "Mains Detect GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for mains present detection (optocoupler). -1 = use ADC.
+
+config ALARM_POWER_MAINS_ADC_CHANNEL
+    int "Mains ADC Channel"
+    range 0 7
+    default 0
+    help
+        ADC channel on expansor for mains voltage.
+
+config ALARM_POWER_BATTERY_ADC_CHANNEL
+    int "Battery ADC Channel"
+    range 0 7
+    default 1
+    help
+        ADC channel on expansor for battery voltage.
+
+config ALARM_POWER_BATTERY_NOMINAL_V
+    int "Nominal Battery Voltage (x0.1V)"
+    range 60 480
+    default 120
+    help
+        Nominal battery voltage in 0.1V units (12V = 120).
+
+config ALARM_POWER_BATTERY_LOW_V
+    int "Battery Low Threshold (x0.1V)"
+    range 50 400
+    default 115
+    help
+        Battery low threshold in 0.1V units.
+
+config ALARM_POWER_BATTERY_CRITICAL_V
+    int "Battery Critical Threshold (x0.1V)"
+    range 50 400
+    default 105
+    help
+        Battery critical threshold in 0.1V units.
+
+config ALARM_POWER_BATTERY_CAPACITY_AH
+    int "Battery Capacity (x0.1Ah)"
+    range 10 2000
+    default 70
+    help
+        Battery capacity in 0.1Ah units.
+
+config ALARM_POWER_POLL_INTERVAL_MS
+    int "Power Monitor Poll Interval (ms)"
+    range 1000 60000
+    default 5000
+    help
+        How often to check power status.
+
+# Siren
+config ALARM_SIREN_GPIO
+    int "Siren Output GPIO"
+    range 0 48
+    default 2
+    help
+        GPIO for siren control.
+
+config ALARM_SIREN_PWM_FREQ_HZ
+    int "Siren PWM Frequency (Hz)"
+    range 100 10000
+    default 1000
+    help
+        PWM frequency for siren patterns.
+
+config ALARM_SIREN_TAMPER_ADC_CHANNEL
+    int "Siren Tamper ADC Channel"
+    range -1 7
+    default -1
+    help
+        ADC channel to monitor siren current/voltage for tamper.
+
+# Zone Debounce
+config ALARM_ZONE_DEBOUNCE_MIN_MS
+    int "Minimum Zone Debounce (ms)"
+    range 10 500
+    default 50
+    help
+        Minimum debounce time for zones.
+
+config ALARM_ZONE_DEBOUNCE_MAX_MS
+    int "Maximum Zone Debounce (ms)"
+    range 50 5000
+    default 500
+    help
+        Maximum debounce time for zones.
+
+# CAN
+config ALARM_CAN_TERMINATION_GPIO
+    int "CAN Termination Control GPIO"
+    range -1 48
+    default -1
+    help
+        GPIO for CAN termination control (-1 = none).
 
 config ALARM_HAS_WIEGAND
     bool "Enable Wiegand Support"
@@ -112,6 +774,28 @@ choice
         bool "No Hardware RTC (use ESP32 internal RTC only)"
 
 endchoice
+
+# Web Server
+config ALARM_WEB_SERVER_PORT
+    int "Web Server Port (HTTP)"
+    range 80 65535
+    default 80
+    help
+        HTTP server port.
+
+config ALARM_WEB_SERVER_SSL_PORT
+    int "Web Server Port (HTTPS)"
+    range 80 65535
+    default 443
+    help
+        HTTPS server port.
+
+config ALARM_WEB_MAX_URI_HANDLERS
+    int "Max URI Handlers"
+    range 10 100
+    default 32
+    help
+        Maximum registered URI handlers.
 
 # Logging
 config ALARM_LOG_SIZE_KB

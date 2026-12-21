@@ -7,7 +7,10 @@
 #include "alarm_types.h"
 #include "nvs_config.h"
 #include "log_buffer.h"
+#include "rtc_abstraction.h"
 #include "esp_log.h"
+#include "esp_task_wdt.h"
+#include "esp_random.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
@@ -17,12 +20,28 @@
 #include <string.h>
 #include <stdlib.h>
 
+// Forward declarations for static functions
+static void rf_configure_registers(void);
+static void rf_write_reg(uint8_t addr, uint8_t value);
+static void rf_send_strobe(uint8_t strobe);
+static void rf_rx_task(void *pvParameters);
+static void rf_process_packet(const uint8_t *data, uint8_t len, int8_t rssi);
+static uint32_t keeloq_decrypt(uint32_t cipher, const uint8_t *key);
+static bool rf_verify_keeloq(rf_remote_config_t *remote, const uint8_t *data, uint8_t len);
+static bool rf_verify_hcs301(rf_remote_config_t *remote, const uint8_t *data, uint8_t len);
+static bool rf_verify_aes(rf_remote_config_t *remote, const uint8_t *data, uint8_t len);
+static void rf_learn_remote(uint32_t serial, uint8_t button, const uint8_t *data, uint8_t len, int8_t rssi);
+static void rf_gdo0_isr(void *arg);
+
+// External declarations
+extern QueueHandle_t g_alarm_event_queue;
+
 static const char *TAG = "rf_433";
 
 #define CC1101_SPI_HOST       (CONFIG_ALARM_RF_CC1101_SPI_HOST == 2 ? SPI2_HOST : SPI3_HOST)
-#define CC1101_CS_GPIO        CONFIG_ALARM_RF_CC1101_CS_GPIO
-#define CC1101_GDO0_GPIO      CONFIG_ALARM_RF_CC1101_GDO0_GPIO
-#define CC1101_GDO2_GPIO      CONFIG_ALARM_RF_CC1101_GDO2_GPIO
+#define CC1101_CS_GPIO        ALARM_PIN_RF_CS
+#define CC1101_GDO0_GPIO      ALARM_PIN_RF_GDO0
+#define CC1101_GDO2_GPIO      ALARM_PIN_RF_GDO2
 
 // CC1101 Registers
 #define CC1101_IOCFG2         0x00
@@ -140,8 +159,10 @@ esp_err_t rf_433_init(void)
         nvs_get_blob(handle, "aes_key", s_aes_key, &len);
         nvs_close(handle);
     } else {
-        // Generate random default key
-        esp_fill_random(s_aes_key, 16);
+    // Generate random default key
+    for (int i = 0; i < 16; i++) {
+        s_aes_key[i] = (uint8_t)esp_random();
+    }
     }
 
     // Configure SPI

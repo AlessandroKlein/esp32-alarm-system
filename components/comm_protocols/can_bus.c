@@ -36,30 +36,30 @@ esp_err_t can_bus_init(void)
 {
     ESP_LOGI(TAG, "Initializing CAN bus");
 
-    // TWAI configuration
+    // TWAI configuration - ESP-IDF 5.x compatible
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
         (gpio_num_t)CONFIG_ALARM_CAN_TX_GPIO,
         (gpio_num_t)CONFIG_ALARM_CAN_RX_GPIO,
         TWAI_MODE_NORMAL
     );
     
-    // Set bitrate
+    // Set bitrate - ESP-IDF 5.x uses manual timing config
     twai_timing_config_t t_config;
     switch (CONFIG_ALARM_CAN_BITRATE) {
         case 125000:
-            t_config = TWAI_TIMING_CONFIG_125KBITS();
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_125KBITS();
             break;
         case 250000:
-            t_config = TWAI_TIMING_CONFIG_250KBITS();
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_250KBITS();
             break;
         case 500000:
-            t_config = TWAI_TIMING_CONFIG_500KBITS();
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_500KBITS();
             break;
         case 1000000:
-            t_config = TWAI_TIMING_CONFIG_1MBITS();
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_1MBITS();
             break;
         default:
-            t_config = TWAI_TIMING_CONFIG_250KBITS();
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_250KBITS();
             break;
     }
 

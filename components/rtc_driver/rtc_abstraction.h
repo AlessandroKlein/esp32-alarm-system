@@ -6,6 +6,7 @@
 #pragma once
 
 #include "esp_err.h"
+#include <time.h>
 
 #ifdef __cplusplus
 extern "C" {
