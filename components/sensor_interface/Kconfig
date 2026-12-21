@@ -1,0 +1,46 @@
+# Sensor Interface Configuration
+
+menu "Sensor Interface Settings"
+
+config ALARM_EOL_SAMPLE_COUNT
+    int "ADC Samples Per Reading (averaging)"
+    range 4 64
+    default 16
+    help
+        Number of ADC samples to average for EOL reading.
+
+config ALARM_EOL_HYSTERESIS_PCT
+    int "Hysteresis Percentage"
+    range 1 10
+    default 3
+    help
+        Hysteresis as percentage of full scale to prevent chatter.
+
+config ALARM_DEOL_SAMPLE_COUNT
+    int "DEOL ADC Samples Per Reading"
+    range 8 128
+    default 32
+    help
+        More samples for DEOL (5 distinct levels need precision).
+
+config ALARM_ZONE_DEBOUNCE_MIN_MS
+    int "Minimum Zone Debounce (ms)"
+    range 10 100
+    default 50
+    help
+        Shortest debounce time for zone state changes.
+
+config ALARM_ZONE_DEBOUNCE_MAX_MS
+    int "Maximum Zone Debounce (ms)"
+    range 100 1000
+    default 500
+    help
+        Longest debounce time for zone state changes.
+
+config ALARM_ADC_CALIBRATION
+    bool "Enable ADC Calibration"
+    default y
+    help
+        Use ESP-IDF ADC calibration for accurate voltage readings.
+
+endmenu

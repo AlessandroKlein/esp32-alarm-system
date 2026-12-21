@@ -1,0 +1,65 @@
+# Storage Configuration
+
+menu "Storage Settings"
+
+config ALARM_NVS_NAMESPACE
+    string "NVS Namespace"
+    default "alarm"
+    help
+        NVS namespace for alarm state and config.
+
+config ALARM_CONFIG_BACKUP_COUNT
+    int "Config Backup Count"
+    range 1 10
+    default 3
+    help
+        Number of config backups to keep in LittleFS.
+
+config ALARM_LOG_BLOCK_SIZE
+    int "Log Block Size (bytes)"
+    range 1024 16384
+    default 4096
+    help
+        Size of each log block in circular buffer.
+
+config ALARM_LOG_MAX_BLOCKS
+    int "Max Log Blocks"
+    range 16 256
+    default 128
+    help
+        Maximum blocks in circular log (total size = blocks * block_size).
+
+config ALARM_LOG_INDEX_CACHE_SIZE
+    int "Log Index Cache Size"
+    range 100 5000
+    default 1000
+    help
+        Number of recent events to keep indexed in RAM.
+
+config ALARM_SYSLOG_SERVER
+    string "Syslog Server (host:port)"
+    default ""
+    help
+        Remote syslog server for log forwarding (UDP).
+
+config ALARM_WEBHOOK_URL
+    string "Webhook URL for Log Forwarding"
+    default ""
+    help
+        HTTP POST endpoint for event forwarding.
+
+config ALARM_WEBHOOK_BATCH_SIZE
+    int "Webhook Batch Size"
+    range 1 100
+    default 50
+    help
+        Events per batch before sending.
+
+config ALARM_WEBHOOK_BATCH_INTERVAL_MS
+    int "Webhook Batch Interval (ms)"
+    range 1000 60000
+    default 10000
+    help
+        Max time before sending partial batch.
+
+endmenu

@@ -1,0 +1,715 @@
+/*
+ * ESP32 Alarm System - API Handlers
+ * REST API implementation for alarm system
+ */
+
+#include "api_handlers.h"
+#include "alarm_state_machine.h"
+#include "zone_manager.h"
+#include "nvs_config.h"
+#include "log_buffer.h"
+#include "expansor_spi.h"
+#include "rf_433.h"
+#include "wiegand.h"
+#include "auth_jwt.h"
+#include "web_server.h"
+#include "esp_log.h"
+#include "esp_http_server.h"
+#include "cJSON.h"
+#include <string.h>
+
+static const char *TAG = "api_hdlr";
+
+// Helper: send JSON response
+static esp_err_t send_json_response(httpd_req_t *req, cJSON *json, int status)
+{
+    char *str = cJSON_PrintUnformatted(json);
+    if (!str) {
+        cJSON_Delete(json);
+        return ESP_ERR_NO_MEM;
+    }
+    
+    httpd_resp_set_status(req, status == 200 ? "200 OK" : "400 Bad Request");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, str, strlen(str));
+    
+    free(str);
+    cJSON_Delete(json);
+    return ESP_OK;
+}
+
+static esp_err_t send_error(httpd_req_t *req, int status, const char *message)
+{
+    cJSON *json = cJSON_CreateObject();
+    cJSON_AddStringToObject(json, "error", message);
+    return send_json_response(req, json, status);
+}
+
+static esp_err_t send_success(httpd_req_t *req, cJSON *data)
+{
+    cJSON *json = cJSON_CreateObject();
+    cJSON_AddBoolToObject(json, "success", true);
+    if (data) cJSON_AddItemToObject(json, "data", data);
+    return send_json_response(req, json, 200);
+}
+
+// Authentication check
+static bool check_auth(httpd_req_t *req, uint8_t *out_user_id, uint8_t *out_permissions)
+{
+    // Check Authorization header
+    char auth_header[256];
+    if (httpd_req_get_hdr_value_str(req, "Authorization", auth_header, sizeof(auth_header)) != ESP_OK) {
+        return false;
+    }
+    
+    // Parse Bearer token
+    if (strncmp(auth_header, "Bearer ", 7) != 0) {
+        return false;
+    }
+    
+    const char *token = auth_header + 7;
+    return auth_jwt_verify(token, out_user_id, out_permissions);
+}
+
+// GET /api/state
+esp_err_t api_get_state(httpd_req_t *req)
+{
+    cJSON *json = cJSON_CreateObject();
+    cJSON_AddNumberToObject(json, "state", alarm_get_state());
+    cJSON_AddStringToObject(json, "state_name", alarm_state_to_string(alarm_get_state()));
+    cJSON_AddNumberToObject(json, "event_counter", log_buffer_get_event_counter());
+    cJSON_AddNumberToObject(json, "uptime", rtc_get_unix_time() - s_boot_time);
+    cJSON_AddNumberToObject(json, "bypassed_zones", zone_get_bypassed_count());
+    cJSON_AddNumberToObject(json, "active_zones", zone_manager_get_enabled_count());
+    
+    return send_json_response(req, json, 200);
+}
+
+// POST /api/arm
+esp_err_t api_arm(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 1)) && !(permissions & (1 << 2))) { // arm_away or arm_stay
+        return send_error(req, 403, "Insufficient permissions");
+    }
+
+    // Parse JSON body
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 1024) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
+    cJSON *mode = cJSON_GetObjectItem(json, "mode");
+    cJSON *force = cJSON_GetObjectItem(json, "force");
+    
+    arm_mode_t arm_mode = ARM_MODE_AWAY;
+    if (cJSON_IsString(mode)) {
+        if (strcmp(mode->valuestring, "stay") == 0) arm_mode = ARM_MODE_STAY;
+        else if (strcmp(mode->valuestring, "night") == 0) arm_mode = ARM_MODE_NIGHT;
+    }
+    
+    bool force_arm = cJSON_IsTrue(force);
+    cJSON_Delete(json);
+    
+    esp_err_t err = alarm_arm(arm_mode, force_arm);
+    if (err != ESP_OK) {
+        return send_error(req, 400, err == ESP_ERR_INVALID_STATE ? "System not ready to arm" : "Failed to arm");
+    }
+    
+    return send_success(req, NULL);
+}
+
+// POST /api/disarm
+esp_err_t api_disarm(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 0))) { // disarm permission
+        return send_error(req, 403, "Insufficient permissions");
+    }
+
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 1024) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
+    cJSON *pin = cJSON_GetObjectItem(json, "pin");
+    if (!cJSON_IsString(pin)) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "PIN required");
+    }
+    
+    // Hash PIN and verify
+    uint8_t pin_hash[32];
+    // In real implementation: hash PIN with user's salt and compare
+    // For now, just pass the PIN string
+    esp_err_t err = alarm_disarm(user_id, (uint8_t*)pin->valuestring);
+    cJSON_Delete(json);
+    
+    if (err != ESP_OK) {
+        return send_error(req, 401, err == ESP_ERR_INVALID_ARG ? "Invalid PIN" : "Failed to disarm");
+    }
+    
+    return send_success(req, NULL);
+}
+
+// GET /api/zones
+esp_err_t api_get_zones(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+
+    zone_config_t *configs = malloc(CONFIG_ALARM_MAX_ZONES * sizeof(zone_config_t));
+    zone_state_t *states = malloc(CONFIG_ALARM_MAX_ZONES * sizeof(zone_state_t));
+    
+    if (!configs || !states) {
+        free(configs);
+        free(states);
+        return send_error(req, 500, "Out of memory");
+    }
+    
+    esp_err_t ret1 = zone_manager_get_all_configs(configs, CONFIG_ALARM_MAX_ZONES);
+    esp_err_t ret2 = zone_manager_get_all_states(states, CONFIG_ALARM_MAX_ZONES);
+    
+    cJSON *json = cJSON_CreateObject();
+    cJSON *zones = cJSON_CreateArray();
+    
+    for (int i = 0; i < CONFIG_ALARM_MAX_ZONES; i++) {
+        if (configs[i].enabled) {
+            cJSON *zone = cJSON_CreateObject();
+            cJSON_AddNumberToObject(zone, "id", configs[i].zone_id);
+            cJSON_AddStringToObject(zone, "name", configs[i].name);
+            cJSON_AddNumberToObject(zone, "type", configs[i].type);
+            cJSON_AddNumberToObject(zone, "response", configs[i].response);
+            cJSON_AddNumberToObject(zone, "eol_mode", configs[i].eol_mode);
+            cJSON_AddNumberToObject(zone, "eol_resistance", configs[i].eol_resistance);
+            cJSON_AddNumberToObject(zone, "debounce_ms", configs[i].debounce_ms);
+            cJSON_AddBoolToObject(zone, "enabled", configs[i].enabled);
+            cJSON_AddBoolToObject(zone, "bypassed", configs[i].bypassed);
+            cJSON_AddNumberToObject(zone, "expansor_id", configs[i].expansor_id);
+            cJSON_AddNumberToObject(zone, "adc_channel", configs[i].adc_channel);
+            cJSON_AddNumberToObject(zone, "state", states[i]);
+            cJSON_AddStringToObject(zone, "state_name", zone_state_to_string(states[i]));
+            cJSON_AddItemToArray(zones, zone);
+        }
+    }
+    
+    cJSON_AddItemToObject(json, "zones", zones);
+    
+    free(configs);
+    free(states);
+    
+    return send_json_response(req, json, 200);
+}
+
+// POST /api/zones
+esp_err_t api_post_zone(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 4))) { // config permission
+        return send_error(req, 403, "Insufficient permissions");
+    }
+
+    // Parse JSON body similar to other handlers
+    // ... implementation would follow same pattern
+    return send_error(req, 501, "Not implemented");
+}
+
+// PUT /api/zones/*
+esp_err_t api_put_zone(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 4))) {
+        return send_error(req, 403, "Insufficient permissions");
+    }
+    
+    return send_error(req, 501, "Not implemented");
+}
+
+// DELETE /api/zones/*
+esp_err_t api_delete_zone(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) { // admin permission
+        return send_error(req, 403, "Insufficient permissions");
+    }
+    
+    return send_error(req, 501, "Not implemented");
+}
+
+// GET /api/events
+esp_err_t api_get_events(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+
+    // Parse query parameters for filtering
+    char query[256];
+    httpd_req_get_url_query_str(req, query, sizeof(query));
+    
+    log_query_t lq = {0};
+    lq.max_results = 100;
+    
+    char val[32];
+    if (httpd_query_key_value(query, "type", val, sizeof(val)) == ESP_OK) {
+        lq.type_mask = strtoul(val, NULL, 10);
+    }
+    if (httpd_query_key_value(query, "zone", val, sizeof(val)) == ESP_OK) {
+        lq.zone_id = atoi(val);
+    }
+    if (httpd_query_key_value(query, "since", val, sizeof(val)) == ESP_OK) {
+        lq.since_timestamp = strtoul(val, NULL, 10);
+    }
+    if (httpd_query_key_value(query, "limit", val, sizeof(val)) == ESP_OK) {
+        lq.max_results = atoi(val);
+        if (lq.max_results > 1000) lq.max_results = 1000;
+    }
+    
+    log_entry_t *entries = malloc(lq.max_results * sizeof(log_entry_t));
+    if (!entries) return send_error(req, 500, "Out of memory");
+    
+    uint16_t count = 0;
+    esp_err_t ret = log_buffer_query(&lq, entries, lq.max_results, &count);
+    
+    cJSON *json = cJSON_CreateObject();
+    cJSON *events = cJSON_CreateArray();
+    
+    for (uint16_t i = 0; i < count; i++) {
+        cJSON *evt = cJSON_CreateObject();
+        cJSON_AddNumberToObject(evt, "timestamp", entries[i].timestamp);
+        cJSON_AddNumberToObject(evt, "counter", entries[i].event_counter);
+        cJSON_AddNumberToObject(evt, "type", entries[i].type);
+        cJSON_AddNumberToObject(evt, "zone", entries[i].zone_id);
+        cJSON_AddNumberToObject(evt, "user", entries[i].user_id);
+        cJSON_AddNumberToObject(evt, "data", entries[i].data);
+        cJSON_AddNumberToObject(evt, "value", entries[i].value);
+        cJSON_AddItemToArray(events, evt);
+    }
+    
+    cJSON_AddItemToObject(json, "events", events);
+    cJSON_AddNumberToObject(json, "count", count);
+    cJSON_AddNumberToObject(json, "total", log_buffer_get_event_counter());
+    
+    free(entries);
+    
+    return send_json_response(req, json, ret == ESP_OK ? 200 : 500);
+}
+
+// GET /api/config
+esp_err_t api_get_config(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 4))) {
+        return send_error(req, 403, "Insufficient permissions");
+    }
+
+    cJSON *json = cJSON_CreateObject();
+    
+    // System config
+    system_config_t sys_cfg;
+    if (nvs_load_system_config(&sys_cfg) == ESP_OK) {
+        cJSON *sys = cJSON_CreateObject();
+        cJSON_AddNumberToObject(sys, "exit_delay_sec", sys_cfg.exit_delay_sec);
+        cJSON_AddNumberToObject(sys, "entry_delay_sec", sys_cfg.entry_delay_sec);
+        cJSON_AddNumberToObject(sys, "siren_timeout_sec", sys_cfg.siren_timeout_sec);
+        cJSON_AddNumberToObject(sys, "lockout_minutes", sys_cfg.lockout_minutes);
+        cJSON_AddNumberToObject(sys, "lockout_attempts", sys_cfg.lockout_attempts);
+        cJSON_AddBoolToObject(sys, "auto_rearm", sys_cfg.auto_rearm);
+        cJSON_AddBoolToObject(sys, "auto_unbypass", sys_cfg.auto_unbypass);
+        cJSON_AddStringToObject(sys, "mqtt_broker", sys_cfg.mqtt_broker);
+        cJSON_AddStringToObject(sys, "ntp_server", sys_cfg.ntp_server);
+        cJSON_AddNumberToObject(sys, "timezone_offset", sys_cfg.timezone_offset);
+        cJSON_AddBoolToObject(sys, "dst_enabled", sys_cfg.dst_enabled);
+        cJSON_AddItemToObject(json, "system", sys);
+    }
+    
+    // Zone configs
+    zone_config_export_json(json);
+    
+    return send_json_response(req, json, 200);
+}
+
+// POST /api/config
+esp_err_t api_post_config(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) { // admin
+        return send_error(req, 403, "Admin required");
+    }
+    
+    return send_error(req, 501, "Not implemented");
+}
+
+// GET /api/expansors
+esp_err_t api_get_expansors(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+
+    cJSON *json = cJSON_CreateObject();
+    cJSON *expansors = cJSON_CreateArray();
+    
+    for (int i = 0; i < expansor_spi_get_count(); i++) {
+        expansor_info_t info;
+        if (expansor_spi_get_info(i, &info) == ESP_OK) {
+            cJSON *exp = cJSON_CreateObject();
+            cJSON_AddNumberToObject(exp, "index", i);
+            cJSON_AddNumberToObject(exp, "type", info.type);
+            cJSON_AddNumberToObject(exp, "address", info.address);
+            cJSON_AddNumberToObject(exp, "cs_gpio", info.cs_gpio);
+            cJSON_AddNumberToObject(exp, "zone_base", info.zone_base);
+            cJSON_AddBoolToObject(exp, "detected", info.detected);
+            cJSON_AddItemToArray(expansors, exp);
+        }
+    }
+    
+    cJSON_AddItemToObject(json, "expansors", expansors);
+    
+    return send_json_response(req, json, 200);
+}
+
+// POST /api/expansors
+esp_err_t api_post_expansor(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) {
+        return send_error(req, 403, "Admin required");
+    }
+    
+    return send_error(req, 501, "Not implemented");
+}
+
+// POST /api/rf/enroll
+esp_err_t api_rf_enroll(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 4))) {
+        return send_error(req, 403, "Insufficient permissions");
+    }
+
+    cJSON *json = cJSON_Parse(buf); // buf from request body
+    cJSON *timeout = cJSON_GetObjectItem(json, "timeout");
+    uint32_t timeout_sec = cJSON_IsNumber(timeout) ? timeout->valueint : 60;
+    cJSON_Delete(json);
+    
+    esp_err_t err = rf_start_learn_mode(timeout_sec);
+    if (err != ESP_OK) {
+        return send_error(req, 400, "Failed to start learn mode");
+    }
+    
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "learn_mode", true);
+    cJSON_AddNumberToObject(resp, "timeout", timeout_sec);
+    
+    return send_json_response(req, resp, 200);
+}
+
+// POST /api/wiegand/enroll
+esp_err_t api_wiegand_enroll(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    return send_error(req, 501, "Not implemented");
+}
+
+// GET /api/users
+esp_err_t api_get_users(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) {
+        return send_error(req, 403, "Admin required");
+    }
+
+    cJSON *json = cJSON_CreateObject();
+    cJSON *users = cJSON_CreateArray();
+    
+    for (int i = 1; i <= CONFIG_ALARM_MAX_USERS; i++) {
+        user_config_t user;
+        if (nvs_load_user(i, &user) == ESP_OK && user.enabled) {
+            cJSON *u = cJSON_CreateObject();
+            cJSON_AddNumberToObject(u, "id", user.user_id);
+            cJSON_AddStringToObject(u, "name", user.name);
+            cJSON_AddNumberToObject(u, "permissions", user.permissions);
+            cJSON_AddNumberToObject(u, "rf_remote_id", user.rf_remote_id);
+            cJSON_AddNumberToObject(u, "wiegand_card_id", user.wiegand_card_id);
+            cJSON_AddBoolToObject(u, "enabled", user.enabled);
+            cJSON_AddNumberToObject(u, "last_used", user.last_used);
+            cJSON_AddItemToArray(users, u);
+        }
+    }
+    
+    cJSON_AddItemToObject(json, "users", users);
+    
+    return send_json_response(req, json, 200);
+}
+
+// POST /api/users
+esp_err_t api_post_user(httpd_req_t *req)
+{
+    return send_error(req, 501, "Not implemented");
+}
+
+// DELETE /api/users/*
+esp_err_t api_delete_user(httpd_req_t *req)
+{
+    return send_error(req, 501, "Not implemented");
+}
+
+// POST /api/auth/login
+esp_err_t api_auth_login(httpd_req_t *req)
+{
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 1024) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
+    cJSON *username = cJSON_GetObjectItem(json, "username");
+    cJSON *pin = cJSON_GetObjectItem(json, "pin");
+    
+    if (!cJSON_IsString(username) || !cJSON_IsString(pin)) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "Username and PIN required");
+    }
+    
+    // Find user by name
+    user_config_t user;
+    bool found = false;
+    for (int i = 1; i <= CONFIG_ALARM_MAX_USERS; i++) {
+        if (nvs_load_user(i, &user) == ESP_OK && user.enabled) {
+            if (strcmp(user.name, username->valuestring) == 0) {
+                found = true;
+                break;
+            }
+        }
+    }
+    
+    if (!found) {
+        cJSON_Delete(json);
+        return send_error(req, 401, "Invalid credentials");
+    }
+    
+    // Verify PIN (would hash and compare)
+    // For now, generate token
+    char token[256];
+    auth_jwt_generate(user.user_id, user.permissions, token, sizeof(token));
+    
+    cJSON_Delete(json);
+    
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddStringToObject(resp, "token", token);
+    cJSON_AddNumberToObject(resp, "expires_in", CONFIG_ALARM_WEB_SESSION_TIMEOUT_MIN * 60);
+    cJSON_AddNumberToObject(resp, "user_id", user.user_id);
+    cJSON_AddStringToObject(resp, "name", user.name);
+    cJSON_AddNumberToObject(resp, "permissions", user.permissions);
+    
+    return send_json_response(req, resp, 200);
+}
+
+// POST /api/auth/refresh
+esp_err_t api_auth_refresh(httpd_req_t *req)
+{
+    return send_error(req, 501, "Not implemented");
+}
+
+// GET /api/logs
+esp_err_t api_get_logs(httpd_req_t *req)
+{
+    return api_get_events(req); // Same as events for now
+}
+
+// POST /api/system/reboot
+esp_err_t api_reboot(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) {
+        return send_error(req, 403, "Admin required");
+    }
+    
+    send_success(req, NULL);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    esp_restart();
+    return ESP_OK;
+}
+
+// POST /api/system/factory_reset
+esp_err_t api_factory_reset(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!check_auth(req, &user_id, &permissions)) {
+        return send_error(req, 401, "Unauthorized");
+    }
+    
+    if (!(permissions & (1 << 5))) {
+        return send_error(req, 403, "Admin required");
+    }
+    
+    nvs_factory_reset();
+    send_success(req, NULL);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    esp_restart();
+    return ESP_OK;
+}
+
+// WebSocket handler
+esp_err_t api_websocket_handler(httpd_req_t *req)
+{
+    if (req->method == HTTP_GET) {
+        // Upgrade to WebSocket
+        return ESP_OK;
+    }
+    
+    httpd_ws_frame_t ws_pkt;
+    memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
+    ws_pkt.type = HTTPD_WS_TYPE_TEXT;
+    
+    esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
+    if (ret != ESP_OK) return ret;
+    
+    if (ws_pkt.len > 0) {
+        uint8_t *buf = malloc(ws_pkt.len + 1);
+        if (buf) {
+            ws_pkt.payload = buf;
+            ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
+            if (ret == ESP_OK) {
+                buf[ws_pkt.len] = '\0';
+                // Process incoming WebSocket message
+                cJSON *msg = cJSON_Parse((char*)buf);
+                if (msg) {
+                    // Handle messages (ping, subscribe, etc.)
+                    cJSON_Delete(msg);
+                }
+            }
+            free(buf);
+        }
+    }
+    
+    return ESP_OK;
+}
+
+// POST /api/ota
+esp_err_t api_ota_update(httpd_req_t *req)
+{
+    return send_error(req, 501, "Not implemented");
+}
+
+// Serve static files (embedded)
+esp_err_t api_serve_static(httpd_req_t *req)
+{
+    // For now, return a simple HTML page
+    const char *html = 
+        "<!DOCTYPE html>"
+        "<html><head><title>ESP32 Alarm System</title>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        "<style>body{font-family:sans-serif;margin:20px;}button{padding:10px 20px;margin:5px;}</style>"
+        "</head><body>"
+        "<h1>ESP32 Alarm System</h1>"
+        "<p>Web interface loading...</p>"
+        "<button onclick='location.reload()'>Reload</button>"
+        "</body></html>";
+    
+    httpd_resp_set_type(req, "text/html");
+    httpd_resp_send(req, html, strlen(html));
+    return ESP_OK;
+}
+
+// Boot time for uptime calculation
+static uint32_t s_boot_time = 0;
+
+void api_set_boot_time(uint32_t time)
+{
+    s_boot_time = time;
+}

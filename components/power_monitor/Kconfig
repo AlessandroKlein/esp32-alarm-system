@@ -1,0 +1,83 @@
+# Power Monitor Configuration
+
+menu "Power Monitoring Settings"
+
+config ALARM_POWER_MAINS_GPIO
+    int "Mains Detect GPIO (-1 for ADC)"
+    default -1
+    range -1 48
+    help
+        GPIO for mains present detection (optocoupler). -1 = use ADC.
+
+config ALARM_POWER_MAINS_ADC_CHANNEL
+    int "Mains ADC Channel (if GPIO = -1)"
+    default 0
+    range 0 7
+    help
+        ADC channel on expansor for mains voltage.
+
+config ALARM_POWER_BATTERY_ADC_CHANNEL
+    int "Battery Voltage ADC Channel"
+    default 1
+    range 0 7
+    help
+        ADC channel on expansor for battery voltage.
+
+config ALARM_POWER_BATTERY_NOMINAL_V
+    int "Nominal Battery Voltage (x0.1V)"
+    default 120
+    range 60 480
+    help
+        Nominal battery voltage in 0.1V units (12V = 120, 24V = 240).
+
+config ALARM_POWER_BATTERY_LOW_V
+    int "Battery Low Threshold (x0.1V)"
+    default 115
+    range 50 400
+    help
+        Voltage for BATTERY_LOW event in 0.1V units (11.5V = 115).
+
+config ALARM_POWER_BATTERY_CRITICAL_V
+    int "Battery Critical Threshold (x0.1V)"
+    default 105
+    range 50 400
+    help
+        Voltage for BATTERY_CRITICAL event in 0.1V units (10.5V = 105).
+
+config ALARM_POWER_BATTERY_CAPACITY_AH
+    int "Battery Capacity (x0.1Ah)"
+    default 70
+    range 10 2000
+    help
+        Battery capacity in 0.1Ah units (7Ah = 70).
+
+config ALARM_POWER_POLL_INTERVAL_MS
+    int "Power Monitor Poll Interval (ms)"
+    default 5000
+    range 1000 60000
+    help
+        How often to check power status.
+
+# Siren
+config ALARM_SIREN_GPIO
+    int "Siren Output GPIO"
+    default 2
+    range 0 48
+    help
+        GPIO for siren control (via expansor or native).
+
+config ALARM_SIREN_PWM_FREQ_HZ
+    int "Siren PWM Frequency (Hz)"
+    default 1000
+    range 100 10000
+    help
+        PWM frequency for siren patterns.
+
+config ALARM_SIREN_TAMPER_ADC_CHANNEL
+    int "Siren Tamper ADC Channel (-1 for none)"
+    default -1
+    range -1 7
+    help
+        ADC channel to monitor siren current/voltage for tamper.
+
+endmenu

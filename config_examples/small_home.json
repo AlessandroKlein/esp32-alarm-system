@@ -1,0 +1,196 @@
+{
+  "version": "1.0",
+  "type": "small_home",
+  "description": "Small home configuration - 8 zones, 1 expansor, RF remote",
+  "system": {
+    "exit_delay_sec": 60,
+    "entry_delay_sec": 30,
+    "siren_timeout_sec": 180,
+    "lockout_minutes": 15,
+    "lockout_attempts": 5,
+    "auto_rearm": false,
+    "auto_unbypass": true,
+    "mqtt_broker": "mqtt://192.168.1.100:1883",
+    "ntp_server": "pool.ntp.org",
+    "timezone_offset": 0,
+    "dst_enabled": true,
+    "rtc_type": 1
+  },
+  "zones": [
+    {
+      "zone_id": 1,
+      "name": "Front Door",
+      "type": 2,
+      "response": 1,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 0,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 2,
+      "name": "Back Door",
+      "type": 2,
+      "response": 1,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 1,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 3,
+      "name": "Living Room Window",
+      "type": 2,
+      "response": 4,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 2,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 4,
+      "name": "Bedroom Window",
+      "type": 2,
+      "response": 4,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 3,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 5,
+      "name": "Living Room PIR",
+      "type": 1,
+      "response": 0,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 4,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 6,
+      "name": "Hallway PIR",
+      "type": 1,
+      "response": 2,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 5,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 7,
+      "name": "Smoke Detector",
+      "type": 4,
+      "response": 3,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 6,
+      "gpio_pin": 255
+    },
+    {
+      "zone_id": 8,
+      "name": "Enclosure Tamper",
+      "type": 7,
+      "response": 3,
+      "eol_mode": 1,
+      "eol_resistance": 4700,
+      "debounce_ms": 50,
+      "enabled": true,
+      "bypassed": false,
+      "expansor_id": 1,
+      "adc_channel": 7,
+      "gpio_pin": 255
+    }
+  ],
+  "users": [
+    {
+      "user_id": 1,
+      "name": "admin",
+      "pin_hash": "REPLACE_WITH_ACTUAL_HASH",
+      "salt": "REPLACE_WITH_ACTUAL_SALT",
+      "permissions": 63,
+      "rf_remote_id": 1,
+      "wiegand_card_id": 0,
+      "enabled": true,
+      "last_used": 0,
+      "created_at": 1700000000
+    },
+    {
+      "user_id": 2,
+      "name": "family",
+      "pin_hash": "REPLACE_WITH_ACTUAL_HASH",
+      "salt": "REPLACE_WITH_ACTUAL_SALT",
+      "permissions": 7,
+      "rf_remote_id": 2,
+      "wiegand_card_id": 0,
+      "enabled": true,
+      "last_used": 0,
+      "created_at": 1700000000
+    }
+  ],
+  "rf_remotes": [
+    {
+      "remote_id": 1,
+      "name": "Admin Remote",
+      "serial": [0x12, 0x34, 0x56, 0x78],
+      "counter": 0,
+      "manufacturer_key": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+      "protocol": 1,
+      "user_id": 1,
+      "enabled": true,
+      "last_rssi": -65,
+      "last_used": 0
+    },
+    {
+      "remote_id": 2,
+      "name": "Family Remote",
+      "serial": [0xAB, 0xCD, 0xEF, 0x01],
+      "counter": 0,
+      "manufacturer_key": [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+      "protocol": 1,
+      "user_id": 2,
+      "enabled": true,
+      "last_rssi": -70,
+      "last_used": 0
+    }
+  ],
+  "wiegand_cards": [],
+  "expansors": [
+    {
+      "index": 0,
+      "type": 3,
+      "address": 0,
+      "cs_gpio": 5,
+      "zone_base": 0,
+      "detected": true
+    }
+  ]
+}
