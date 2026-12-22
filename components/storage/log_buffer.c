@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include <string.h>
 #include <sys/stat.h>
+#include "config_master.h"
 #include <dirent.h>
 
 static const char *TAG = "log_buf";

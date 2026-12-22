@@ -43,6 +43,7 @@ static const char *TAG = "mcp23s17";
 #define IOCON_ODR         0x04  // 1 = open-drain INT
 #define IOCON_INTPOL      0x02  // 1 = active-high INT
 
+// Low-level SPI functions (with _spi suffix)
 esp_err_t expansor_mcp23s17_init_spi(spi_device_handle_t spi_handle, uint8_t address, uint8_t cs_gpio)
 {
     // Configure CS GPIO
@@ -59,23 +60,23 @@ esp_err_t expansor_mcp23s17_init_spi(spi_device_handle_t spi_handle, uint8_t add
     // Initialize device
     // Set IOCON: HAEN=1 (hardware address enable), SEQOP=1
     uint8_t iocon_val = IOCON_HAEN | IOCON_SEQOP;
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_IOCON, iocon_val);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_IOCON, iocon_val);
 
     // Set all pins as inputs with pull-ups
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_IODIRA, 0xFF);
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_IODIRB, 0xFF);
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_GPPUA, 0xFF);
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_GPPUB, 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_IODIRA, 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_IODIRB, 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_GPPUA, 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_GPPUB, 0xFF);
 
     // Clear output latches
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_OLATA, 0x00);
-    mcp23s17_write_reg(spi_handle, cs_gpio, address, MCP23S17_OLATB, 0x00);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_OLATA, 0x00);
+    expansor_mcp23s17_write_reg_spi(spi_handle, cs_gpio, address, MCP23S17_OLATB, 0x00);
 
     ESP_LOGI(TAG, "MCP23S17 initialized at address %d, CS GPIO %d", address, cs_gpio);
     return ESP_OK;
 }
 
-static void mcp23s17_write_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint8_t reg, uint8_t value)
+esp_err_t expansor_mcp23s17_write_reg_spi(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint8_t reg, uint8_t value)
 {
     gpio_set_level(cs_gpio, 0);
     
@@ -91,9 +92,10 @@ static void mcp23s17_write_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t
     spi_device_polling_transmit(spi, &trans);
     
     gpio_set_level(cs_gpio, 1);
+    return ESP_OK;
 }
 
-static uint8_t mcp23s17_read_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint8_t reg)
+uint8_t expansor_mcp23s17_read_reg_spi(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint8_t reg)
 {
     gpio_set_level(cs_gpio, 0);
     
@@ -114,40 +116,40 @@ static uint8_t mcp23s17_read_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8
     return rx_data[2];
 }
 
-esp_err_t expansor_mcp23s17_read_gpio(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t *gpio_state)
+esp_err_t expansor_mcp23s17_read_gpio_spi(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t *gpio_state)
 {
     if (!gpio_state) return ESP_ERR_INVALID_ARG;
     
-    uint8_t gpioa = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_GPIOA);
-    uint8_t gpiob = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_GPIOB);
+    uint8_t gpioa = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_GPIOA);
+    uint8_t gpiob = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_GPIOB);
     
     *gpio_state = (gpiob << 8) | gpioa;
     return ESP_OK;
 }
 
-esp_err_t expansor_mcp23s17_write_gpio(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t gpio_state)
+esp_err_t expansor_mcp23s17_write_gpio_spi(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t gpio_state)
 {
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPIOA, gpio_state & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPIOB, (gpio_state >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPIOA, gpio_state & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPIOB, (gpio_state >> 8) & 0xFF);
     
     // Also update output latches
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_OLATA, gpio_state & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_OLATB, (gpio_state >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_OLATA, gpio_state & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_OLATB, (gpio_state >> 8) & 0xFF);
     return ESP_OK;
 }
 
-esp_err_t expansor_mcp23s17_set_direction(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t direction)
+esp_err_t expansor_mcp23s17_set_direction_spi(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t direction)
 {
     // direction: 1 = input, 0 = output
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_IODIRA, direction & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_IODIRB, (direction >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_IODIRA, direction & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_IODIRB, (direction >> 8) & 0xFF);
     return ESP_OK;
 }
 
 esp_err_t expansor_mcp23s17_set_pullup(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t address, uint16_t pullup)
 {
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPPUA, pullup & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPPUB, (pullup >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPPUA, pullup & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPPUB, (pullup >> 8) & 0xFF);
     return ESP_OK;
 }
 
@@ -158,14 +160,14 @@ esp_err_t expansor_mcp23s17_setup_interrupts(spi_device_handle_t spi, uint8_t cs
     // int_default: default value for comparison (when INTCON=1)
     // int_control: 0 = interrupt on change, 1 = interrupt on mismatch with default
     
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPINTENA, int_enable & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_GPINTENB, (int_enable >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPINTENA, int_enable & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_GPINTENB, (int_enable >> 8) & 0xFF);
     
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_DEFVALA, int_default & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_DEFVALB, (int_default >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_DEFVALA, int_default & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_DEFVALB, (int_default >> 8) & 0xFF);
     
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_INTCONA, int_control & 0xFF);
-    mcp23s17_write_reg(spi, cs_gpio, address, MCP23S17_INTCONB, (int_control >> 8) & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_INTCONA, int_control & 0xFF);
+    expansor_mcp23s17_write_reg_spi(spi, cs_gpio, address, MCP23S17_INTCONB, (int_control >> 8) & 0xFF);
     
     return ESP_OK;
 }
@@ -174,14 +176,14 @@ esp_err_t expansor_mcp23s17_read_interrupt(spi_device_handle_t spi, uint8_t cs_g
                                             uint16_t *int_flags, uint16_t *captured_values)
 {
     if (int_flags) {
-        uint8_t intfa = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_INTFA);
-        uint8_t intfb = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_INTFB);
+        uint8_t intfa = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_INTFA);
+        uint8_t intfb = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_INTFB);
         *int_flags = (intfb << 8) | intfa;
     }
     
     if (captured_values) {
-        uint8_t capta = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_INTCAPA);
-        uint8_t captb = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_INTCAPB);
+        uint8_t capta = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_INTCAPA);
+        uint8_t captb = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_INTCAPB);
         *captured_values = (captb << 8) | capta;
     }
     
@@ -192,8 +194,8 @@ esp_err_t expansor_mcp23s17_read_olat(spi_device_handle_t spi, uint8_t cs_gpio, 
 {
     if (!olat) return ESP_ERR_INVALID_ARG;
     
-    uint8_t olata = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_OLATA);
-    uint8_t olatb = mcp23s17_read_reg(spi, cs_gpio, address, MCP23S17_OLATB);
+    uint8_t olata = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_OLATA);
+    uint8_t olatb = expansor_mcp23s17_read_reg_spi(spi, cs_gpio, address, MCP23S17_OLATB);
     
     *olat = (olatb << 8) | olata;
     return ESP_OK;

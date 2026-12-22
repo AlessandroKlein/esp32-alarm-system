@@ -28,6 +28,7 @@ void alarm_start_exit_delay(uint32_t seconds);
 void alarm_start_entry_delay(uint32_t seconds);
 void alarm_start_siren_timeout(uint32_t seconds);
 void alarm_start_lockout(uint32_t minutes);
+void alarm_start_auto_rearm(uint32_t seconds);
 void alarm_cancel_all_timers(void);
 
 // Zone Response

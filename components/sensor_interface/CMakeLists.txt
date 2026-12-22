@@ -1,6 +1,6 @@
 idf_component_register(SRCS "zone_manager.c"
                                "eol_adc.c"
                                "zone_config.c"
-                       INCLUDE_DIRS "."
-                       REQUIRES expansor_spi storage
-                       PRIV_REQUIRES driver freertos)
+                       INCLUDE_DIRS "." "../alarm_core"
+                       REQUIRES expansor_spi storage alarm_core
+                       PRIV_REQUIRES driver freertos esp_adc)

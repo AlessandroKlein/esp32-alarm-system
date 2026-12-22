@@ -12,9 +12,49 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "config_master.h"
+#include "esp_timer.h"
+#include "esp_task_wdt.h"
+#include "rtc_abstraction.h"
 #include <string.h>
 
 static const char *TAG = "wiegand";
+
+// Forward declarations
+static void IRAM_ATTR wiegand_d0_isr(void *arg);
+static void IRAM_ATTR wiegand_d1_isr(void *arg);
+static void wiegand_task(void *pvParameters);
+static void wiegand_process_card(void);
+static void wiegand_process_keypad(void);
+
+/* --- Teclados Wiegand --- */
+static void wiegand_keypad_task(void *pvParameters);
+static void wiegand_keypad_process_event(uint8_t device_id, const uint8_t *bits, uint8_t bit_count);
+static bool wiegand_keypad_is_rfid_format(uint8_t bit_count);
+static bool wiegand_keypad_is_fingerprint_format(uint8_t bit_count);
+
+// Wiegand format definitions
+typedef struct s_wiegand_format {
+    uint8_t total_bits;
+    uint8_t facility_start;
+    uint8_t facility_len;
+    uint8_t card_start;
+    uint8_t card_len;
+    uint8_t parity_bits[4]; // positions of parity bits
+    const char *name;
+} wiegand_format_t;
+
+static bool wiegand_verify_parity(const wiegand_format_t *fmt);
+
+static const wiegand_format_t s_formats[] = {
+    {26, 1, 8, 9, 16, {0, 25, 0, 0}, "Wiegand-26"},
+    {34, 1, 16, 17, 16, {0, 33, 0, 0}, "Wiegand-34"},
+    {37, 1, 16, 17, 20, {0, 36, 0, 0}, "HID-37 (Corporate 1000)"},
+    {42, 1, 16, 17, 24, {0, 41, 0, 0}, "Wiegand-42"},
+    {50, 1, 24, 25, 24, {0, 49, 0, 0}, "Wiegand-50"},
+};
+
+extern QueueHandle_t g_alarm_event_queue;
 
 #define WIEGAND_D0_GPIO       CONFIG_ALARM_WIEGAND_D0_GPIO
 #define WIEGAND_D1_GPIO       CONFIG_ALARM_WIEGAND_D1_GPIO
@@ -25,9 +65,23 @@ static const char *TAG = "wiegand";
 #define WIEGAND_MAX_PULSE_US  5000  // Max pulse width
 #define WIEGAND_MIN_GAP_US    500   // Min inter-bit gap
 
+#define WIEGAND_MAX_KEYPADS   8
+#define WIEGAND_KEYPAD_QUEUE_SIZE 16
+
 static QueueHandle_t s_wiegand_queue = NULL;
 static TaskHandle_t s_wiegand_task = NULL;
 static bool s_initialized = false;
+
+/* --- Estado de teclados Wiegand --- */
+static wiegand_keypad_info_t s_keypads[WIEGAND_MAX_KEYPADS] = {0};
+static uint8_t s_keypad_count = 0;
+static QueueHandle_t s_keypad_queue = NULL;
+static TaskHandle_t s_keypad_task = NULL;
+static bool s_keypad_task_running = false;
+
+/* --- Estado de traductor de nivel --- */
+static level_shifter_t s_level_shifter_type = LEVEL_SHIFTER_NONE;
+static bool s_level_shifter_configured = false;
 
 // Bit buffer for assembling cards
 typedef struct {
@@ -39,25 +93,6 @@ typedef struct {
 } wiegand_buffer_t;
 
 static wiegand_buffer_t s_buffer = {0};
-
-// Wiegand format definitions
-typedef struct {
-    uint8_t total_bits;
-    uint8_t facility_start;
-    uint8_t facility_len;
-    uint8_t card_start;
-    uint8_t card_len;
-    uint8_t parity_bits[4]; // positions of parity bits
-    const char *name;
-} wiegand_format_t;
-
-static const wiegand_format_t s_formats[] = {
-    {26, 1, 8, 9, 16, {0, 25, 0, 0}, "Wiegand-26"},
-    {34, 1, 16, 17, 16, {0, 33, 0, 0}, "Wiegand-34"},
-    {37, 1, 16, 17, 20, {0, 36, 0, 0}, "HID-37 (Corporate 1000)"},
-    {42, 1, 16, 17, 24, {0, 41, 0, 0}, "Wiegand-42"},
-    {50, 1, 24, 25, 24, {0, 49, 0, 0}, "Wiegand-50"},
-};
 
 static void IRAM_ATTR wiegand_d0_isr(void *arg)
 {

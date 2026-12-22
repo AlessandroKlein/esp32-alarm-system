@@ -9,12 +9,30 @@
 #include "esp_log.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
+#include "driver/i2c.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "config_master.h"
+#include "expansor_ads1115.h"
+#include "expansor_mcp23017.h"
+#include "expansor_pcf8575.h"
+#include "expansor_74hc165.h"
+#include "expansor_74hc595.h"
+#include "expansor_74lvc138a.h"
 #include <string.h>
 
 static const char *TAG = "expansor";
+
+// Forward declarations for static functions
+static void expansor_poll_adc_channels(uint8_t index);
+static void expansor_poll_gpio(uint8_t index);
+static void expansor_poll_temperature(uint8_t index);
+static void expansor_poll_ads1115(uint8_t index);
+static void expansor_poll_mcp23017(uint8_t index);
+static void expansor_poll_pcf8575(uint8_t index);
+static void expansor_poll_74hc165(uint8_t index);
+static void expansor_spi_auto_detect(void);
 
 #define EXPANSOR_SPI_HOST       (CONFIG_ALARM_EXPANSOR_SPI_HOST == 2 ? SPI2_HOST : SPI3_HOST)
 #define EXPANSOR_SPI_CLK        CONFIG_ALARM_EXPANSOR_SPI_CLK_GPIO
@@ -55,11 +73,18 @@ static struct {
     uint8_t count;
     struct {
         uint8_t type;
-        uint8_t address;      // Hardware address (0-7 for MCP23S17)
-        uint8_t cs_gpio;      // Chip select GPIO
+        uint8_t address;      // Hardware address (0-7 for MCP23S17, I2C addr for I2C expansors)
+        uint8_t cs_gpio;      // Chip select GPIO (SPI only)
         uint8_t zone_base;    // Starting zone ID for this expansor
         bool detected;
     } expansors[MAX_EXPANSORS];
+    
+    // I2C expansor tracking (separate from SPI)
+    struct {
+        bool initialized;
+        uint8_t count;
+        // I2C expansor info would be managed by their respective drivers
+    } i2c_expansors;
 } s_ctx = {0};
 
 esp_err_t expansor_spi_init(void)
@@ -111,11 +136,13 @@ static void expansor_spi_auto_detect(void)
     ESP_LOGI(TAG, "Auto-detecting expansors...");
     
     // Try to detect MCP23S17 at address 0
-    uint8_t iocon = expansor_mcp23s17_read_reg(0, MCP23S17_IOCON);
-    if (iocon != 0xFF && iocon != 0x00) {
-        expansor_add(EXPANSOR_TYPE_MCP23S17, 0, 1); // CS GPIO 1 (example)
-        ESP_LOGI(TAG, "Detected MCP23S17 at address 0");
-    }
+    // Note: This needs the SPI handle, which isn't available during auto_detect
+    // We'll skip auto-detect for MCP23S17 for now
+    // uint8_t iocon = expansor_mcp23s17_read_reg_spi(s_ctx.handle, 1, 0, MCP23S17_IOCON);
+    // if (iocon != 0xFF && iocon != 0x00) {
+    //     expansor_add(EXPANSOR_TYPE_MCP23S17, 0, 1); // CS GPIO 1 (example)
+    //     ESP_LOGI(TAG, "Detected MCP23S17 at address 0");
+    // }
 
     // Try to detect MCP3008
     uint16_t test_val = 0;
@@ -149,24 +176,17 @@ esp_err_t expansor_add(uint8_t type, uint8_t address, uint8_t cs_gpio)
     gpio_config(&io_conf);
     gpio_set_level(cs_gpio, 1); // Deselect by default
 
-    s_ctx.expansors[s_ctx.count] = (struct {
-        uint8_t type;
-        uint8_t address;
-        uint8_t cs_gpio;
-        uint8_t zone_base;
-        bool detected;
-    }){
-        .type = type,
-        .address = address,
-        .cs_gpio = cs_gpio,
-        .zone_base = s_ctx.count * 16, // 16 zones per expansor max
-        .detected = true,
-    };
+    // Use direct assignment to avoid struct type mismatch
+    s_ctx.expansors[s_ctx.count].type = type;
+    s_ctx.expansors[s_ctx.count].address = address;
+    s_ctx.expansors[s_ctx.count].cs_gpio = cs_gpio;
+    s_ctx.expansors[s_ctx.count].zone_base = s_ctx.count * 16; // 16 zones per expansor max
+    s_ctx.expansors[s_ctx.count].detected = true;
 
     // Initialize based on type
     switch (type) {
         case EXPANSOR_TYPE_MCP23S17:
-            expansor_mcp23s17_init(s_ctx.count);
+            expansor_mcp23s17_init_spi(s_ctx.handle, address, cs_gpio);
             break;
         case EXPANSOR_TYPE_MCP3008:
         case EXPANSOR_TYPE_MCP3208:
@@ -174,97 +194,49 @@ esp_err_t expansor_add(uint8_t type, uint8_t address, uint8_t cs_gpio)
             break;
         case EXPANSOR_TYPE_MAX31855:
             break;
+        case EXPANSOR_TYPE_ADS1115:
+            break;
+        case EXPANSOR_TYPE_MCP23017:
+            break;
+        case EXPANSOR_TYPE_PCF8575:
+            break;
+        case EXPANSOR_TYPE_74HC165:
+            break;
+        case EXPANSOR_TYPE_74HC595:
+            break;
+        case EXPANSOR_TYPE_74LVC138A:
+            break;
+        case EXPANSOR_TYPE_SC16IS750:
+            break;
     }
 
     s_ctx.count++;
     return ESP_OK;
 }
 
-// MCP23S17 Functions
-static void expansor_mcp23s17_init(uint8_t index)
-{
-    // Set IOCON: BANK=0, SEQOP=1, HAEN=1 (hardware address enable)
-    expansor_mcp23s17_write_reg(index, MCP23S17_IOCON, 0x48);
-    
-    // Set all pins as inputs with pull-ups
-    expansor_mcp23s17_write_reg(index, MCP23S17_IODIRA, 0xFF);
-    expansor_mcp23s17_write_reg(index, MCP23S17_IODIRB, 0xFF);
-    expansor_mcp23s17_write_reg(index, MCP23S17_GPPUA, 0xFF);
-    expansor_mcp23s17_write_reg(index, MCP23S17_GPPUB, 0xFF);
-}
-
-static esp_err_t expansor_mcp23s17_write_reg(uint8_t index, uint8_t reg, uint8_t value)
-{
-    if (index >= s_ctx.count) return ESP_ERR_INVALID_ARG;
-    if (s_ctx.expansors[index].type != EXPANSOR_TYPE_MCP23S17) return ESP_ERR_INVALID_ARG;
-
-    uint8_t addr = s_ctx.expansors[index].address;
-    uint8_t opcode = 0x40 | (addr << 1); // Write command
-    
-    gpio_set_level(s_ctx.expansors[index].cs_gpio, 0);
-    
-    spi_transaction_t trans = {
-        .length = 24,
-        .tx_data = {opcode, reg, value},
-        .flags = SPI_TRANS_USE_TXDATA,
-    };
-    esp_err_t ret = spi_device_polling_transmit(s_ctx.handle, &trans);
-    
-    gpio_set_level(s_ctx.expansors[index].cs_gpio, 1);
-    return ret;
-}
-
-static uint8_t expansor_mcp23s17_read_reg(uint8_t index, uint8_t reg)
-{
-    if (index >= s_ctx.count) return 0xFF;
-    if (s_ctx.expansors[index].type != EXPANSOR_TYPE_MCP23S17) return 0xFF;
-
-    uint8_t addr = s_ctx.expansors[index].address;
-    uint8_t opcode = 0x41 | (addr << 1); // Read command
-    
-    gpio_set_level(s_ctx.expansors[index].cs_gpio, 0);
-    
-    uint8_t tx_data[3] = {opcode, reg, 0};
-    uint8_t rx_data[3] = {0};
-    
-    spi_transaction_t trans = {
-        .length = 24,
-        .tx_buffer = tx_data,
-        .rx_buffer = rx_data,
-    };
-    spi_device_polling_transmit(s_ctx.handle, &trans);
-    
-    gpio_set_level(s_ctx.expansors[index].cs_gpio, 1);
-    return rx_data[2];
-}
-
 esp_err_t expansor_mcp23s17_read_gpio(uint8_t index, uint16_t *gpio_state)
 {
     if (!gpio_state) return ESP_ERR_INVALID_ARG;
+    if (index >= s_ctx.count) return ESP_ERR_INVALID_ARG;
+    if (s_ctx.expansors[index].type != EXPANSOR_TYPE_MCP23S17) return ESP_ERR_INVALID_ARG;
     
-    uint8_t gpioa = expansor_mcp23s17_read_reg(index, MCP23S17_GPIOA);
-    uint8_t gpiob = expansor_mcp23s17_read_reg(index, MCP23S17_GPIOB);
-    
-    *gpio_state = (gpiob << 8) | gpioa;
-    return ESP_OK;
+    return expansor_mcp23s17_read_gpio_spi(s_ctx.handle, s_ctx.expansors[index].cs_gpio, s_ctx.expansors[index].address, gpio_state);
 }
 
 esp_err_t expansor_mcp23s17_write_gpio(uint8_t index, uint16_t gpio_state)
 {
     if (index >= s_ctx.count) return ESP_ERR_INVALID_ARG;
     if (s_ctx.expansors[index].type != EXPANSOR_TYPE_MCP23S17) return ESP_ERR_INVALID_ARG;
-
-    expansor_mcp23s17_write_reg(index, MCP23S17_GPIOA, gpio_state & 0xFF);
-    expansor_mcp23s17_write_reg(index, MCP23S17_GPIOB, (gpio_state >> 8) & 0xFF);
-    return ESP_OK;
+    
+    return expansor_mcp23s17_write_gpio_spi(s_ctx.handle, s_ctx.expansors[index].cs_gpio, s_ctx.expansors[index].address, gpio_state);
 }
 
 esp_err_t expansor_mcp23s17_set_direction(uint8_t index, uint16_t direction)
 {
-    // direction: 1 = input, 0 = output
-    expansor_mcp23s17_write_reg(index, MCP23S17_IODIRA, direction & 0xFF);
-    expansor_mcp23s17_write_reg(index, MCP23S17_IODIRB, (direction >> 8) & 0xFF);
-    return ESP_OK;
+    if (index >= s_ctx.count) return ESP_ERR_INVALID_ARG;
+    if (s_ctx.expansors[index].type != EXPANSOR_TYPE_MCP23S17) return ESP_ERR_INVALID_ARG;
+    
+    return expansor_mcp23s17_set_direction_spi(s_ctx.handle, s_ctx.expansors[index].cs_gpio, s_ctx.expansors[index].address, direction);
 }
 
 // MCP3008 Functions (10-bit ADC)
@@ -395,6 +367,27 @@ void expansor_spi_poll_all(void)
             case EXPANSOR_TYPE_MAX31855:
                 expansor_poll_temperature(i);
                 break;
+            case EXPANSOR_TYPE_ADS1115:
+                expansor_poll_ads1115(i);
+                break;
+            case EXPANSOR_TYPE_MCP23017:
+                expansor_poll_mcp23017(i);
+                break;
+            case EXPANSOR_TYPE_PCF8575:
+                expansor_poll_pcf8575(i);
+                break;
+            case EXPANSOR_TYPE_74HC165:
+                expansor_poll_74hc165(i);
+                break;
+            case EXPANSOR_TYPE_74HC595:
+                // Output only, no polling needed
+                break;
+            case EXPANSOR_TYPE_74LVC138A:
+                // Output only, no polling needed
+                break;
+            case EXPANSOR_TYPE_SC16IS750:
+                // Handled by UART ISR, no polling needed
+                break;
         }
     }
 }
@@ -442,6 +435,90 @@ static void expansor_poll_temperature(uint8_t index)
         // Generate events if temp exceeds limits
     }
 }
+
+// I2C ADC Polling
+static void expansor_poll_ads1115(uint8_t index)
+{
+    for (uint8_t ch = 0; ch < 4; ch++) {
+        int16_t raw_value;
+        if (expansor_ads1115_read_channel(index, ch, &raw_value) == ESP_OK) {
+            // Find zone mapped to this expansor/channel
+            int8_t zone_id = zone_manager_find_by_expansor_channel(
+                s_ctx.expansors[index].address, ch);
+            
+            if (zone_id > 0) {
+                // ADS1115 is 16-bit signed, convert to percentage
+                // Full scale depends on gain, but we use raw_to_voltage_pct with max_value
+                // For EOL, we typically use 4.096V range = 32767 max
+                float voltage_pct = eol_adc_raw_to_voltage_pct(raw_value + 32768, 65535);
+                zone_manager_process_adc_reading(zone_id, voltage_pct);
+            }
+        }
+    }
+}
+
+// I2C GPIO Polling - MCP23017
+static void expansor_poll_mcp23017(uint8_t index)
+{
+    uint16_t gpio_state;
+    if (expansor_mcp23017_read_gpio(index, &gpio_state) == ESP_OK) {
+        // Process digital zone states from GPIO
+        // Check each bit for zone state changes
+        for (uint8_t pin = 0; pin < 16; pin++) {
+            int8_t zone_id = zone_manager_find_by_expansor_channel(
+                s_ctx.expansors[index].address, pin);
+            if (zone_id > 0) {
+                bool pin_state = (gpio_state & (1 << pin)) != 0;
+                zone_state_t state = pin_state ? ZONE_STATE_ALARM : ZONE_STATE_NORMAL;
+                zone_manager_process_adc_reading(zone_id, state == ZONE_STATE_ALARM ? 100.0f : 0.0f);
+            }
+        }
+    }
+}
+
+// I2C GPIO Polling - PCF8575
+static void expansor_poll_pcf8575(uint8_t index)
+{
+    uint16_t gpio_state;
+    if (expansor_pcf8575_read_gpio(index, &gpio_state) == ESP_OK) {
+        // Process digital zone states from GPIO
+        for (uint8_t pin = 0; pin < 16; pin++) {
+            int8_t zone_id = zone_manager_find_by_expansor_channel(
+                s_ctx.expansors[index].address, pin);
+            if (zone_id > 0) {
+                bool pin_state = (gpio_state & (1 << pin)) != 0;
+                zone_state_t state = pin_state ? ZONE_STATE_ALARM : ZONE_STATE_NORMAL;
+                zone_manager_process_adc_reading(zone_id, state == ZONE_STATE_ALARM ? 100.0f : 0.0f);
+            }
+        }
+    }
+}
+
+// SPI Shift Register Input Polling - 74HC165
+static void expansor_poll_74hc165(uint8_t index)
+{
+    uint8_t data;
+    if (expansor_74hc165_read(index, &data) == ESP_OK) {
+        for (uint8_t pin = 0; pin < 8; pin++) {
+            int8_t zone_id = zone_manager_find_by_expansor_channel(
+                s_ctx.expansors[index].address, pin);
+            if (zone_id > 0) {
+                bool pin_state = (data & (1 << pin)) != 0;
+                zone_state_t state = pin_state ? ZONE_STATE_ALARM : ZONE_STATE_NORMAL;
+                zone_manager_process_adc_reading(zone_id, state == ZONE_STATE_ALARM ? 100.0f : 0.0f);
+            }
+        }
+    }
+}
+
+// SPI Shift Register Output Polling - 74HC595 (no polling needed, output only)
+// static void expansor_poll_74hc595(uint8_t index) { }
+
+// SPI Decoder Polling - 74LVC138A (no polling needed, output only)
+// static void expansor_poll_74lvc138a(uint8_t index) { }
+
+// UART Bridge Polling - SC16IS750 (handled by UART ISR)
+// static void expansor_poll_sc16is750(uint8_t index) { }
 
 uint8_t expansor_spi_get_count(void)
 {

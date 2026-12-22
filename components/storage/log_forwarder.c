@@ -11,6 +11,7 @@
 #include "lwip/netdb.h"
 #include "esp_http_client.h"
 #include "cJSON.h"
+#include "config_master.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"

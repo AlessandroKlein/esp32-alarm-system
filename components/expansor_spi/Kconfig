@@ -65,4 +65,382 @@ config ALARM_EXPANSOR_MAX31855_ENABLE
     help
         Thermocouple/RTD for fire sensors.
 
+# ADC adicional para EOL/DEOL
+config ALARM_USE_EXPANSOR_ADS1115
+    bool "Enable ADS1115 I2C ADC"
+    default n
+    help
+        4-channel 16-bit ADC para EOL/DEOL de alta precisión.
+
+if ALARM_USE_EXPANSOR_ADS1115
+    config ALARM_EXPANSOR_ADS1115_I2C_ADDR
+        int "ADS1115 I2C Address"
+        default 0x48
+        range 0x48 0x4F
+        help
+            Dirección I2C del ADS1115 (0x48-0x4F según ADDR pin).
+
+    config ALARM_EXPANSOR_ADS1115_I2C_SDA
+        int "ADS1115 I2C SDA GPIO"
+        default 21
+        range 0 48
+
+    config ALARM_EXPANSOR_ADS1115_I2C_SCL
+        int "ADS1115 I2C SCL GPIO"
+        default 22
+        range 0 48
+
+    config ALARM_EXPANSOR_ADS1115_GAIN
+        int "ADS1115 Gain (0=6.144V, 1=4.096V, 2=2.048V, 3=1.024V, 4=0.512V, 5=0.256V)"
+        default 1
+        range 0 5
+        help
+            Ganancia del ADS1115 para rango de voltaje.
+endif
+
+# MCP23017 (I2C GPIO)
+config ALARM_USE_EXPANSOR_MCP23017
+    bool "Enable MCP23017 I2C GPIO"
+    default n
+    help
+        16-channel GPIO expansor vía I2C.
+
+if ALARM_USE_EXPANSOR_MCP23017
+    config ALARM_EXPANSOR_MCP23017_I2C_ADDR
+        int "MCP23017 I2C Address"
+        default 0x20
+        range 0x20 0x27
+
+    config ALARM_EXPANSOR_MCP23017_I2C_SDA
+        int "MCP23017 I2C SDA GPIO"
+        default 21
+        range 0 48
+
+    config ALARM_EXPANSOR_MCP23017_I2C_SCL
+        int "MCP23017 I2C SCL GPIO"
+        default 22
+        range 0 48
+endif
+
+# PCF8575 (I2C GPIO 16-bit)
+config ALARM_USE_EXPANSOR_PCF8575
+    bool "Enable PCF8575 I2C GPIO"
+    default n
+    help
+        16-bit GPIO expansor vía I2C.
+
+if ALARM_USE_EXPANSOR_PCF8575
+    config ALARM_EXPANSOR_PCF8575_I2C_ADDR
+        int "PCF8575 I2C Address"
+        default 0x20
+        range 0x20 0x27
+
+    config ALARM_EXPANSOR_PCF8575_I2C_SDA
+        int "PCF8575 I2C SDA GPIO"
+        default 21
+        range 0 48
+
+    config ALARM_EXPANSOR_PCF8575_I2C_SCL
+        int "PCF8575 I2C SCL GPIO"
+        default 22
+        range 0 48
+endif
+
+# Shift registers y decoders (SPI)
+if CONFIG_ALARM_USE_EXPANSOR_74HC165
+    config ALARM_EXPANSOR_74HC165_CS_GPIO
+        int "74HC165 SPI CS GPIO"
+        default 5
+        range 0 48
+
+    config ALARM_EXPANSOR_74HC165_ENABLE
+        bool "Enable 74HC165 SPI shift-in"
+        default n
+        help
+            Shift register de entrada para zonas digitales.
+endif
+
+if CONFIG_ALARM_USE_EXPANSOR_74HC595
+    config ALARM_EXPANSOR_74HC595_CS_GPIO
+        int "74HC595 SPI CS GPIO"
+        default 5
+        range 0 48
+
+    config ALARM_EXPANSOR_74HC595_ENABLE
+        bool "Enable 74HC595 SPI shift-out"
+        default n
+        help
+            Shift register de salida para relés.
+endif
+
+if CONFIG_ALARM_USE_EXPANSOR_74LVC138A
+    config ALARM_EXPANSOR_74LVC138A_CS_GPIO
+        int "74LVC138A SPI CS GPIO"
+        default 5
+        range 0 48
+
+    config ALARM_EXPANSOR_74LVC138A_ENABLE
+        bool "Enable 74LVC138A SPI decoder"
+        default n
+        help
+            Decoder 3-to-8 para selección de canales.
+endif
+
+# Relés para elementos de alarma
+menu "Relé Settings (Alarma Interna/Externa, Luz, etc.)"
+
+config ALARM_RELAY_DRIVER_TPIC6B595_ENABLE
+    bool "Enable TPIC6B595 Relay Driver"
+    default n
+    help
+        Driver de relés de alta potencia (TPIC6B595).
+
+config ALARM_RELAY_DRIVER_74HC595_ENABLE
+    bool "Enable 74HC595 Relay Driver"
+    default n
+    help
+        Driver de relés vía 74HC595 shift-out.
+
+config ALARM_RELAY_DRIVER_MCP23S17_ENABLE
+    bool "Enable MCP23S17 Relay Driver"
+    default n
+    help
+        Driver de relés vía MCP23S17 GPIO expansor.
+
+config ALARM_RELAY_DRIVER_ULN2803_ENABLE
+    bool "Enable ULN2803 Relay Driver"
+    default n
+    help
+        Driver de relés vía ULN2803 (8 canales).
+
+config ALARM_RELAY_SIREN_INTERNAL
+    bool "Enable Internal Siren Relay"
+    default n
+    help
+        Relé para sirena interna.
+
+config ALARM_RELAY_SIREN_EXTERNAL
+    bool "Enable External Siren Relay"
+    default n
+    help
+        Relé para sirena externa.
+
+config ALARM_RELAY_LIGHT
+    bool "Enable Light Relay"
+    default n
+    help
+        Relé para control de luz.
+
+config ALARM_RELAY_AUX1
+    bool "Enable AUX1 Relay"
+    default n
+    help
+        Relé auxiliar 1.
+
+config ALARM_RELAY_AUX2
+    bool "Enable AUX2 Relay"
+    default n
+    help
+        Relé auxiliar 2.
+
+config ALARM_RELAY_AUX3
+    bool "Enable AUX3 Relay"
+    default n
+    help
+        Relé auxiliar 3.
+
+config ALARM_RELAY_AUX4
+    bool "Enable AUX4 Relay"
+    default n
+    help
+        Relé auxiliar 4.
+
+endmenu
+
+# Teclados Wiegand
+menu "Wiegand Keypad Settings"
+
+config ALARM_WIEGAND_KEYPAD_NUMERIC
+    bool "Enable Numeric Keypad"
+    default n
+
+config ALARM_WIEGAND_KEYPAD_RFID
+    bool "Enable RFID Keypad"
+    default n
+
+config ALARM_WIEGAND_KEYPAD_DISPLAY
+    bool "Enable Keypad with Display"
+    default n
+
+config ALARM_WIEGAND_KEYPAD_FINGERPRINT
+    bool "Enable Fingerprint Keypad"
+    default n
+
+config ALARM_LEVEL_SHIFTER_74LVC244
+    bool "Enable 74LVC244 Level Shifter"
+    default n
+    help
+        Traductor de nivel 5V/12V -> 3.3V para líneas Wiegand D0/D1.
+
+config ALARM_LEVEL_SHIFTER_74AHCT125
+    bool "Enable 74AHCT125 Level Shifter"
+    default n
+
+config ALARM_LEVEL_SHIFTER_SN74LVC2G14
+    bool "Enable SN74LVC2G14 Level Shifter"
+    default n
+
+# Seguridad física y resiliencia
+menu "Security & Resilience Settings"
+
+config ALARM_USE_TAMPER_SWITCH
+    bool "Enable Cabinet Tamper Switch"
+    default n
+    help
+        Microswitch normally closed against cabinet lid and wall.
+        Triggers 24h zone alarm if cabinet is opened.
+
+config ALARM_TAMPER_CABINET_GPIO
+    int "Tamper Cabinet GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_TAMPER_SWITCH
+    help
+        GPIO for cabinet tamper switch (NC contact).
+
+config ALARM_TAMPER_WALL_GPIO
+    int "Tamper Wall GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_TAMPER_SWITCH
+    help
+        GPIO for wall tamper switch (NC contact).
+
+config ALARM_USE_HW_WATCHDOG
+    bool "Enable External Hardware Watchdog"
+    default n
+    help
+        External supervisor (TPS3823, MAX706, etc.) that resets ESP32 EN pin.
+
+config ALARM_HW_WATCHDOG_RESET_GPIO
+    int "HW Watchdog Reset GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_HW_WATCHDOG
+
+config ALARM_HW_WATCHDOG_WDI_GPIO
+    int "HW Watchdog WDI GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_HW_WATCHDOG
+
+config ALARM_USE_CELLULAR
+    bool "Enable Cellular 4G LTE / GSM Module"
+    default n
+    help
+        SMS/voice alert backup when Ethernet or fiber is cut.
+
+config ALARM_CELLULAR_UART_TX_GPIO
+    int "Cellular UART TX GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_CELLULAR
+
+config ALARM_CELLULAR_UART_RX_GPIO
+    int "Cellular UART RX GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_CELLULAR
+
+config ALARM_CELLULAR_PWR_KEY_GPIO
+    int "Cellular PWR_KEY GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_CELLULAR
+
+config ALARM_CELLULAR_RESET_GPIO
+    int "Cellular Reset GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_CELLULAR
+
+config ALARM_USE_RTC_BATTERY_BACKUP
+    bool "Enable RTC with Battery Backup (DS3231)"
+    default n
+    help
+        Keeps real time for event logging without NTP.
+
+config ALARM_RTC_BATTERY_SDA_GPIO
+    int "RTC Battery SDA GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_RTC_BATTERY_BACKUP
+
+config ALARM_RTC_BATTERY_SCL_GPIO
+    int "RTC Battery SCL GPIO"
+    default -1
+    range -1 48
+    depends on ALARM_USE_RTC_BATTERY_BACKUP
+
+config ALARM_USE_STATE_PERSISTENCE
+    bool "Enable Alarm State Persistence (NVS)"
+    default y
+    help
+        Preserve alarm state across watchdog or power resets.
+
+# Configuración Web y Acceso Remoto
+menu "Web Access & Wi-Fi Settings"
+
+config ALARM_USE_WEB_ACCESS_AP_ONLY
+    bool "Web Access: AP Only"
+    default n
+
+config ALARM_USE_WEB_ACCESS_ETH_ONLY
+    bool "Web Access: Ethernet Only"
+    default n
+
+config ALARM_USE_WEB_ACCESS_BOTH
+    bool "Web Access: Both AP and Ethernet"
+    default y
+
+config ALARM_USE_WIFI_MODE_STA
+    bool "Wi-Fi Mode: Station"
+    default y
+
+config ALARM_USE_WIFI_MODE_AP
+    bool "Wi-Fi Mode: Access Point"
+    default n
+
+config ALARM_USE_WIFI_MODE_AP_STA
+    bool "Wi-Fi Mode: AP + Station"
+    default n
+
+config ALARM_USE_WIFI_WEB_CONFIG
+    bool "Enable Wi-Fi Web Configuration"
+    default y
+    help
+        Allow Wi-Fi configuration from web interface in AP mode.
+
+config ALARM_WEB_AP_SSID
+    string "Access Point SSID"
+    default "ESP32-Alarm"
+    depends on ALARM_USE_WIFI_MODE_AP || ALARM_USE_WIFI_MODE_AP_STA
+
+config ALARM_WEB_AP_PASSWORD
+    string "Access Point Password"
+    default "alarm123"
+    depends on ALARM_USE_WIFI_MODE_AP || ALARM_USE_WIFI_MODE_AP_STA
+
+config ALARM_WEB_AP_CHANNEL
+    int "Access Point Channel"
+    default 1
+    range 1 13
+    depends on ALARM_USE_WIFI_MODE_AP || ALARM_USE_WIFI_MODE_AP_STA
+
+endmenu
+
+endmenu
+
+endmenu
+
 endmenu

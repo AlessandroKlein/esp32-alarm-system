@@ -3,8 +3,14 @@
  * Core logic running on Core 1 (App Core)
  */
 
+#include "alarm_state_machine.h"
 #include "alarm_types.h"
+#include "../../main/board_config.h"
 #include "zone_manager.h"
+
+extern QueueHandle_t g_alarm_event_queue;
+extern QueueHandle_t g_config_change_queue;
+extern QueueHandle_t g_log_queue;
 #include "nvs_config.h"
 #include "log_buffer.h"
 #include "power_monitor.h"
@@ -16,11 +22,8 @@
 #include "freertos/task.h"
 #include "freertos/timers.h"
 #include "freertos/semphr.h"
+#include "config_master.h"
 #include <string.h>
-
-// External declarations
-extern QueueHandle_t g_alarm_event_queue;
-extern QueueHandle_t g_config_change_queue;
 
 static const char *TAG = "alarm_sm";
 

@@ -10,14 +10,16 @@
 #include "expansor_spi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-
+#include "config_master.h"
 static const char *TAG = "siren";
+
+static void siren_task(void *pvParameters);
 
 #define SIREN_GPIO            CONFIG_ALARM_SIREN_GPIO
 #define SIREN_PWM_FREQ_HZ     CONFIG_ALARM_SIREN_PWM_FREQ_HZ
 #define SIREN_PWM_CHANNEL     LEDC_CHANNEL_0
 #define SIREN_PWM_TIMER       LEDC_TIMER_0
-#define SIREN_PWM_MODE        LEDC_HIGH_SPEED_MODE
+#define SIREN_PWM_MODE        LEDC_LOW_SPEED_MODE
 #define SIREN_PWM_RESOLUTION  LEDC_TIMER_13_BIT  // 8192 levels
 
 #define SIREN_TAMPER_ADC_CH   CONFIG_ALARM_SIREN_TAMPER_ADC_CHANNEL

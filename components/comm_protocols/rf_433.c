@@ -11,12 +11,15 @@
 #include "esp_log.h"
 #include "esp_task_wdt.h"
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include "mbedtls/aes.h"
+#include "config_master.h"
+#include "nvs.h"
 #include <string.h>
 #include <stdlib.h>
 
@@ -32,6 +35,12 @@ static bool rf_verify_hcs301(rf_remote_config_t *remote, const uint8_t *data, ui
 static bool rf_verify_aes(rf_remote_config_t *remote, const uint8_t *data, uint8_t len);
 static void rf_learn_remote(uint32_t serial, uint8_t button, const uint8_t *data, uint8_t len, int8_t rssi);
 static void rf_gdo0_isr(void *arg);
+
+/* --- Modo receptor simple OOK/FSK (WL700, SYN480R, RXB6, RXB61) --- */
+static esp_err_t rf_simple_init(void);
+static void rf_simple_gpio_isr(void *arg);
+static void rf_simple_rx_task(void *pvParameters);
+static void rf_simple_decode_pulse(uint32_t duration_us);
 
 // External declarations
 extern QueueHandle_t g_alarm_event_queue;
@@ -148,9 +157,25 @@ static uint32_t s_learn_timeout = 0;
 // AES key for custom protocol (would be configured per installation)
 static uint8_t s_aes_key[16] = {0};
 
+/* --- Receptor simple OOK/FSK (WL700, SYN480R, RXB6, RXB61) --- */
+static TaskHandle_t s_rf_simple_task = NULL;
+static QueueHandle_t s_rf_simple_pulse_queue = NULL;
+static bool s_rf_simple_mode = false;
+static uint32_t s_rf_simple_last_edge = 0;
+static uint8_t s_rf_simple_bit_buffer[RF_PACKET_MAX_LEN];
+static uint8_t s_rf_simple_bit_count = 0;
+
 esp_err_t rf_433_init(void)
 {
     ESP_LOGI(TAG, "Initializing RF 433/868 MHz");
+
+    /* Determinar modo: receptor simple (WL700/SYN480R/RXB6/RXB61) o CC1101 SPI */
+    bool simple_mode = (CONFIG_ALARM_USE_RF_WL700 || CONFIG_ALARM_USE_RF_SYN480R || \
+                        CONFIG_ALARM_USE_RF_RXB6  || CONFIG_ALARM_USE_RF_RXB61);
+
+    if (simple_mode) {
+        return rf_simple_init();
+    }
 
     // Load AES key from NVS or generate default
     nvs_handle_t handle;
@@ -228,8 +253,98 @@ esp_err_t rf_433_init(void)
                            configMAX_PRIORITIES - 3, &s_rf_task, 1);
 
     s_initialized = true;
-    ESP_LOGI(TAG, "RF initialized at %d MHz", CONFIG_ALARM_RF_FREQUENCY);
+    ESP_LOGI(TAG, "RF initialized at %d MHz (CC1101 SPI)", CONFIG_ALARM_RF_FREQUENCY);
     return ESP_OK;
+}
+
+/* ========================================================================
+ * Modo receptor simple OOK/FSK (WL700, SYN480R, RXB6, RXB61)
+ *
+ * Estos módulos entregan datos crudos por un solo GPIO. Se captura la
+ * anchura de cada pulso por interrupción y se decodifica por software.
+ * ======================================================================== */
+
+static esp_err_t rf_simple_init(void)
+{
+    ESP_LOGI(TAG, "Initializing RF simple OOK/FSK receiver on GPIO %d", ALARM_PIN_RF_DATA);
+
+    gpio_config_t io_conf = {
+        .pin_bit_mask = (1ULL << ALARM_PIN_RF_DATA),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_ANYEDGE,
+    };
+    gpio_config(&io_conf);
+    gpio_install_isr_service(0);
+    gpio_isr_handler_add(ALARM_PIN_RF_DATA, rf_simple_gpio_isr, NULL);
+
+    s_rf_simple_pulse_queue = xQueueCreate(64, sizeof(uint32_t));
+    if (!s_rf_simple_pulse_queue) return ESP_FAIL;
+
+    xTaskCreatePinnedToCore(rf_simple_rx_task, "rf_simple_rx", 4096, NULL,
+                           configMAX_PRIORITIES - 3, &s_rf_simple_task, 1);
+
+    s_rf_simple_mode = true;
+    s_initialized = true;
+    ESP_LOGI(TAG, "RF simple receiver initialized");
+    return ESP_OK;
+}
+
+static void IRAM_ATTR rf_simple_gpio_isr(void *arg)
+{
+    uint32_t now = esp_timer_get_time();
+    uint32_t duration = now - s_rf_simple_last_edge;
+    s_rf_simple_last_edge = now;
+
+    BaseType_t higher = pdFALSE;
+    if (s_rf_simple_task) {
+        xQueueSendFromISR(s_rf_simple_pulse_queue, &duration, &higher);
+    }
+    portYIELD_FROM_ISR(higher);
+}
+
+static void rf_simple_decode_pulse(uint32_t duration_us)
+{
+    /* Umbrales aproximados para OOK 433 MHz comunes:
+       - pulso corto ~300-700 us, pulso largo ~1200-2000 us */
+    const uint32_t SHORT_MAX_US = 900;
+    const uint32_t LONG_MIN_US  = 900;
+
+    if (duration_us < 100 || duration_us > 20000) {
+        /* Ruido o gap entre tramas: resetear búfer */
+        s_rf_simple_bit_count = 0;
+        return;
+    }
+
+    uint8_t bit = (duration_us >= LONG_MIN) ? 1 : 0;
+
+    if (s_rf_simple_bit_count >= RF_PACKET_MAX_LEN * 8) {
+        s_rf_simple_bit_count = 0;
+    }
+
+    s_rf_simple_bit_buffer[s_rf_simple_bit_count / 8] =
+        (s_rf_simple_bit_buffer[s_rf_simple_bit_count / 8] << 1) | bit;
+    s_rf_simple_bit_count++;
+
+    /* Cada 8 bits completos, intentar procesar como paquete */
+    if (s_rf_simple_bit_count % 8 == 0 && s_rf_simple_bit_count >= 32) {
+        rf_process_packet(s_rf_simple_bit_buffer, s_rf_simple_bit_count / 8, 0);
+        s_rf_simple_bit_count = 0;
+    }
+}
+
+static void rf_simple_rx_task(void *pvParameters)
+{
+    ESP_LOGI(TAG, "RF simple RX task started");
+
+    uint32_t duration;
+    while (1) {
+        if (xQueueReceive(s_rf_simple_pulse_queue, &duration, pdMS_TO_TICKS(1000)) == pdTRUE) {
+            rf_simple_decode_pulse(duration);
+        }
+        esp_task_wdt_reset();
+    }
 }
 
 static void rf_configure_registers(void)
@@ -461,8 +576,8 @@ static uint32_t keeloq_decrypt(uint32_t cipher, const uint8_t *key)
 {
     uint32_t plaintext = cipher;
     for (int i = 0; i < 528; i++) {
-        uint32_t bit = (plaintext >> 31) ^ (plaintext >> 26) ^ (plaintext >> 20) ^ 
-                       (plaintext >> 9) ^ (plaintext >> 1) ^ (KEELOQ_NLF >> ((plaintext >> 0) & 0x3F)) & 1;
+        uint32_t bit = ((plaintext >> 31) ^ (plaintext >> 26) ^ (plaintext >> 20) ^ 
+                       (plaintext >> 9) ^ (plaintext >> 1) ^ (KEELOQ_NLF >> ((plaintext >> 0) & 0x3F))) & 1;
         plaintext = (plaintext << 1) | bit;
     }
     return plaintext;
@@ -627,7 +742,17 @@ esp_err_t rf_transmit(const uint8_t *data, uint8_t len)
 esp_err_t rf_433_deinit(void)
 {
     if (!s_initialized) return ESP_OK;
-    
+
+    if (s_rf_simple_mode) {
+        s_rf_simple_mode = false;
+        if (s_rf_simple_task) vTaskDelete(s_rf_simple_task);
+        if (s_rf_simple_pulse_queue) vQueueDelete(s_rf_simple_pulse_queue);
+        gpio_isr_handler_remove(ALARM_PIN_RF_DATA);
+        gpio_uninstall_isr_service();
+        s_initialized = false;
+        return ESP_OK;
+    }
+
     s_initialized = false;
     
     if (s_rf_task) vTaskDelete(s_rf_task);

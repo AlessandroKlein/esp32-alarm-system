@@ -16,6 +16,7 @@
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "cJSON.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "api_hdlr";
@@ -251,9 +252,106 @@ esp_err_t api_post_zone(httpd_req_t *req)
         return send_error(req, 403, "Insufficient permissions");
     }
 
-    // Parse JSON body similar to other handlers
-    // ... implementation would follow same pattern
-    return send_error(req, 501, "Not implemented");
+    // Parse JSON body
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 2048) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
+    zone_config_t config = {0};
+    
+    // Parse required fields
+    cJSON *id = cJSON_GetObjectItem(json, "id");
+    cJSON *name = cJSON_GetObjectItem(json, "name");
+    cJSON *type = cJSON_GetObjectItem(json, "type");
+    cJSON *response = cJSON_GetObjectItem(json, "response");
+    cJSON *eol_mode = cJSON_GetObjectItem(json, "eol_mode");
+    cJSON *eol_resistance = cJSON_GetObjectItem(json, "eol_resistance");
+    cJSON *debounce_ms = cJSON_GetObjectItem(json, "debounce_ms");
+    cJSON *enabled = cJSON_GetObjectItem(json, "enabled");
+    cJSON *bypassed = cJSON_GetObjectItem(json, "bypassed");
+    cJSON *expansor_id = cJSON_GetObjectItem(json, "expansor_id");
+    cJSON *adc_channel = cJSON_GetObjectItem(json, "adc_channel");
+    cJSON *gpio_pin = cJSON_GetObjectItem(json, "gpio_pin");
+    
+    if (!cJSON_IsNumber(id)) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "Zone ID required");
+    }
+    
+    config.zone_id = id->valueint;
+    if (config.zone_id == 0 || config.zone_id > CONFIG_ALARM_MAX_ZONES) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "Invalid zone ID");
+    }
+    
+    // Check if zone already exists and is enabled
+    zone_config_t existing;
+    if (zone_manager_get_config(config.zone_id, &existing) == ESP_OK && existing.enabled) {
+        cJSON_Delete(json);
+        return send_error(req, 409, "Zone already exists");
+    }
+    
+    if (name && cJSON_IsString(name)) {
+        strncpy(config.name, name->valuestring, sizeof(config.name) - 1);
+    } else {
+        snprintf(config.name, sizeof(config.name), "Zone %d", config.zone_id);
+    }
+    
+    if (type && cJSON_IsNumber(type)) config.type = type->valueint;
+    if (response && cJSON_IsNumber(response)) config.response = response->valueint;
+    if (eol_mode && cJSON_IsNumber(eol_mode)) config.eol_mode = eol_mode->valueint;
+    if (eol_resistance && cJSON_IsNumber(eol_resistance)) config.eol_resistance = eol_resistance->valueint;
+    if (debounce_ms && cJSON_IsNumber(debounce_ms)) config.debounce_ms = debounce_ms->valueint;
+    if (enabled && cJSON_IsBool(enabled)) config.enabled = cJSON_IsTrue(enabled);
+    if (bypassed && cJSON_IsBool(bypassed)) config.bypassed = cJSON_IsTrue(bypassed);
+    if (expansor_id && cJSON_IsNumber(expansor_id)) config.expansor_id = expansor_id->valueint;
+    if (adc_channel && cJSON_IsNumber(adc_channel)) config.adc_channel = adc_channel->valueint;
+    if (gpio_pin && cJSON_IsNumber(gpio_pin)) config.gpio_pin = gpio_pin->valueint;
+    
+    // Validate configuration
+    esp_err_t val_err = zone_manager_validate_config(&config);
+    if (val_err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "Invalid zone configuration");
+    }
+    
+    // Save to zone manager (in-memory)
+    esp_err_t err = zone_manager_update_config(config.zone_id, &config);
+    if (err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 500, "Failed to update zone configuration");
+    }
+    
+    // Persist to NVS
+    err = zone_config_save(config.zone_id, &config);
+    if (err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 500, "Failed to save zone configuration");
+    }
+    
+    cJSON_Delete(json);
+    
+    // Return created zone
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddNumberToObject(resp, "id", config.zone_id);
+    cJSON_AddStringToObject(resp, "message", "Zone created successfully");
+    
+    return send_json_response(req, resp, 201);
 }
 
 // PUT /api/zones/*
@@ -267,8 +365,120 @@ esp_err_t api_put_zone(httpd_req_t *req)
     if (!(permissions & (1 << 4))) {
         return send_error(req, 403, "Insufficient permissions");
     }
+
+    // Extract zone ID from URI
+    char *uri_copy = strdup(req->uri);
+    if (!uri_copy) return send_error(req, 500, "Out of memory");
     
-    return send_error(req, 501, "Not implemented");
+    // URI format: /api/zones/{id}
+    char *token = strtok(uri_copy, "/");
+    char *zone_id_str = NULL;
+    while (token != NULL) {
+        if (strcmp(token, "zones") == 0) {
+            zone_id_str = strtok(NULL, "/");
+            break;
+        }
+        token = strtok(NULL, "/");
+    }
+    
+    if (!zone_id_str) {
+        free(uri_copy);
+        return send_error(req, 400, "Zone ID required in URI");
+    }
+    
+    uint8_t zone_id = atoi(zone_id_str);
+    free(uri_copy);
+    
+    if (zone_id == 0 || zone_id > CONFIG_ALARM_MAX_ZONES) {
+        return send_error(req, 400, "Invalid zone ID");
+    }
+
+    // Check if zone exists
+    zone_config_t existing;
+    if (zone_manager_get_config(zone_id, &existing) != ESP_OK || !existing.enabled) {
+        return send_error(req, 404, "Zone not found");
+    }
+
+    // Parse JSON body
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 2048) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
+    // Start with existing config
+    zone_config_t config = existing;
+    
+    // Parse optional fields (only update what's provided)
+    cJSON *name = cJSON_GetObjectItem(json, "name");
+    cJSON *type = cJSON_GetObjectItem(json, "type");
+    cJSON *response = cJSON_GetObjectItem(json, "response");
+    cJSON *eol_mode = cJSON_GetObjectItem(json, "eol_mode");
+    cJSON *eol_resistance = cJSON_GetObjectItem(json, "eol_resistance");
+    cJSON *debounce_ms = cJSON_GetObjectItem(json, "debounce_ms");
+    cJSON *enabled = cJSON_GetObjectItem(json, "enabled");
+    cJSON *bypassed = cJSON_GetObjectItem(json, "bypassed");
+    cJSON *expansor_id = cJSON_GetObjectItem(json, "expansor_id");
+    cJSON *adc_channel = cJSON_GetObjectItem(json, "adc_channel");
+    cJSON *gpio_pin = cJSON_GetObjectItem(json, "gpio_pin");
+    
+    if (name && cJSON_IsString(name)) {
+        strncpy(config.name, name->valuestring, sizeof(config.name) - 1);
+    }
+    
+    if (type && cJSON_IsNumber(type)) config.type = type->valueint;
+    if (response && cJSON_IsNumber(response)) config.response = response->valueint;
+    if (eol_mode && cJSON_IsNumber(eol_mode)) config.eol_mode = eol_mode->valueint;
+    if (eol_resistance && cJSON_IsNumber(eol_resistance)) config.eol_resistance = eol_resistance->valueint;
+    if (debounce_ms && cJSON_IsNumber(debounce_ms)) config.debounce_ms = debounce_ms->valueint;
+    if (enabled && cJSON_IsBool(enabled)) config.enabled = cJSON_IsTrue(enabled);
+    if (bypassed && cJSON_IsBool(bypassed)) config.bypassed = cJSON_IsTrue(bypassed);
+    if (expansor_id && cJSON_IsNumber(expansor_id)) config.expansor_id = expansor_id->valueint;
+    if (adc_channel && cJSON_IsNumber(adc_channel)) config.adc_channel = adc_channel->valueint;
+    if (gpio_pin && cJSON_IsNumber(gpio_pin)) config.gpio_pin = gpio_pin->valueint;
+    
+    // Validate configuration
+    esp_err_t val_err = zone_manager_validate_config(&config);
+    if (val_err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 400, "Invalid zone configuration");
+    }
+    
+    // Save to zone manager (in-memory)
+    esp_err_t err = zone_manager_update_config(zone_id, &config);
+    if (err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 500, "Failed to update zone configuration");
+    }
+    
+    // Persist to NVS
+    err = zone_config_save(zone_id, &config);
+    if (err != ESP_OK) {
+        cJSON_Delete(json);
+        return send_error(req, 500, "Failed to save zone configuration");
+    }
+    
+    cJSON_Delete(json);
+    
+    // Return updated zone
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddNumberToObject(resp, "id", zone_id);
+    cJSON_AddStringToObject(resp, "message", "Zone updated successfully");
+    
+    return send_json_response(req, resp, 200);
 }
 
 // DELETE /api/zones/*
@@ -282,8 +492,60 @@ esp_err_t api_delete_zone(httpd_req_t *req)
     if (!(permissions & (1 << 5))) { // admin permission
         return send_error(req, 403, "Insufficient permissions");
     }
+
+    // Extract zone ID from URI
+    char *uri_copy = strdup(req->uri);
+    if (!uri_copy) return send_error(req, 500, "Out of memory");
     
-    return send_error(req, 501, "Not implemented");
+    // URI format: /api/zones/{id}
+    char *token = strtok(uri_copy, "/");
+    char *zone_id_str = NULL;
+    while (token != NULL) {
+        if (strcmp(token, "zones") == 0) {
+            zone_id_str = strtok(NULL, "/");
+            break;
+        }
+        token = strtok(NULL, "/");
+    }
+    
+    if (!zone_id_str) {
+        free(uri_copy);
+        return send_error(req, 400, "Zone ID required in URI");
+    }
+    
+    uint8_t zone_id = atoi(zone_id_str);
+    free(uri_copy);
+    
+    if (zone_id == 0 || zone_id > CONFIG_ALARM_MAX_ZONES) {
+        return send_error(req, 400, "Invalid zone ID");
+    }
+
+    // Check if zone exists
+    zone_config_t existing;
+    if (zone_manager_get_config(zone_id, &existing) != ESP_OK || !existing.enabled) {
+        return send_error(req, 404, "Zone not found");
+    }
+
+    // Disable zone in memory
+    zone_config_t disabled = existing;
+    disabled.enabled = false;
+    
+    esp_err_t err = zone_manager_update_config(zone_id, &disabled);
+    if (err != ESP_OK) {
+        return send_error(req, 500, "Failed to disable zone");
+    }
+    
+    // Delete from NVS
+    err = zone_config_delete(zone_id);
+    if (err != ESP_OK) {
+        return send_error(req, 500, "Failed to delete zone configuration");
+    }
+    
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddNumberToObject(resp, "id", zone_id);
+    cJSON_AddStringToObject(resp, "message", "Zone deleted successfully");
+    
+    return send_json_response(req, resp, 200);
 }
 
 // GET /api/events

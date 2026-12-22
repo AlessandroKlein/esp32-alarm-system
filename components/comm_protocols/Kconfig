@@ -77,17 +77,32 @@ endif
 # RF 433/868 MHz
 if CONFIG_ALARM_HAS_RF
     choice
-        prompt "RF Hardware"
+        prompt "RF Hardware Module (solo uno activo)"
         default ALARM_RF_CC1101
         
         config ALARM_RF_CC1101
-            bool "CC1101 (SPI, recommended)"
+            bool "CC1101 433MHz Data Transceiver Module (genérico, SPI)"
         
-        config ALARM_RF_SIMPLE_OOK
-            bool "Simple OOK/FSK RX (GPIO interrupt)"
+        config ALARM_RF_CC1101_SMA
+            bool "Módulo Transceptor Inalámbrico CC1101 con Antena SMA (SPI)"
+        
+        config ALARM_RF_EBYTE_E07
+            bool "Ebyte CC1101 Wireless Transceiver E07-M1101D-SMA (SPI)"
+        
+        config ALARM_RF_WL700
+            bool "Módulo Chip Receptor RF 433 MHz WL700 (GPIO, OOK simple)"
+        
+        config ALARM_RF_SYN480R
+            bool "SYN480R RF Receiver Module 433MHz Superheterodyne (GPIO, OOK simple)"
+        
+        config ALARM_RF_RXB6
+            bool "SYN480R / RXB6 433MHz (GPIO, OOK simple)"
+        
+        config ALARM_RF_RXB61
+            bool "RXB61 433MHz Wireless Receiver Module (GPIO, OOK simple)"
     endchoice
 
-    if CONFIG_ALARM_RF_CC1101
+    if CONFIG_ALARM_RF_CC1101 || CONFIG_ALARM_RF_CC1101_SMA || CONFIG_ALARM_RF_EBYTE_E07
         config ALARM_RF_CC1101_SPI_HOST
             int "CC1101 SPI Host"
             default 2
@@ -118,6 +133,15 @@ if CONFIG_ALARM_HAS_RF
                 433 or 868 MHz band.
     endif
 
+    if CONFIG_ALARM_RF_WL700 || CONFIG_ALARM_RF_SYN480R || CONFIG_ALARM_RF_RXB6 || CONFIG_ALARM_RF_RXB61
+        config ALARM_RF_DATA_GPIO
+            int "RF Data GPIO (pin de datos del receptor simple)"
+            default 34
+            range 0 48
+            help
+                GPIO de datos del receptor OOK/FSK (WL700, SYN480R, RXB6, RXB61).
+    endif
+
     config ALARM_RF_KEELOQ_ENABLE
         bool "Enable Keeloq/HCS301 Rolling Code Support"
         default y
@@ -129,6 +153,251 @@ if CONFIG_ALARM_HAS_RF
         default y
         help
             Support custom encrypted RF protocol.
+endif
+
+# CAN Bus
+if CONFIG_ALARM_HAS_CAN
+    choice
+        prompt "CAN Transceiver (solo uno activo)"
+        default ALARM_CAN_SN65HVD230
+        
+        config ALARM_CAN_SN65HVD230
+            bool "Waveshare SN65HVD230 CAN Transceiver"
+        
+        config ALARM_CAN_TJA1051
+            bool "CJMCU-1051 TJA1051 CAN Transceiver Module"
+    endchoice
+
+    config ALARM_CAN_BITRATE
+        int "CAN Bitrate (bps)"
+        default 100000
+        range 50000 1000000
+        help
+            CAN bus bitrate. Usar 50000 o 100000 para 50 kbps / 100 kbps.
+
+    config ALARM_CAN_TX_GPIO
+        int "CAN TX GPIO"
+        default 5
+        range 0 48
+        help
+            GPIO for CAN TX.
+
+    config ALARM_CAN_RX_GPIO
+        int "CAN RX GPIO"
+        default 4
+        range 0 48
+        help
+            GPIO for CAN RX.
+
+    config ALARM_CAN_TERMINATION_GPIO
+        int "CAN Termination Control GPIO (-1 for none)"
+        default -1
+        range -1 48
+        help
+            GPIO to control termination resistor (optional).
+
+    config ALARM_CAN_STBY_GPIO
+        int "CAN STBY GPIO (-1 if not used)"
+        default -1
+        range -1 48
+        help
+            GPIO para controlar standby del transceptor CAN.
+endif
+
+# RS-485
+if CONFIG_ALARM_HAS_RS485
+    choice
+        prompt "RS-485 Transceiver (solo uno activo)"
+        default ALARM_RS485_MAX3485
+        
+        config ALARM_RS485_SIT3088E
+            bool "SIT3088E RS-485 Transceiver"
+        
+        config ALARM_RS485_MAX3485
+            bool "MAX3485 RS-485 Transceiver"
+        
+        config ALARM_RS485_SN65HVD75
+            bool "SN65HVD75 RS-485 Transceiver"
+        
+        config ALARM_RS485_ADM2483BRWZ
+            bool "ADM2483BRWZ RS-485 Transceiver"
+        
+        config ALARM_RS485_TD501D485H
+            bool "TD501D485H RS-485 Transceiver"
+    endchoice
+
+    config ALARM_RS485_UART_NUM
+        int "RS-485 UART Port"
+        default 1
+        range 0 2
+        help
+            UART number for RS-485 (0, 1, or 2).
+
+    config ALARM_RS485_TX_GPIO
+        int "RS-485 TX GPIO"
+        default 17
+        range 0 48
+
+    config ALARM_RS485_RX_GPIO
+        int "RS-485 RX GPIO"
+        default 16
+        range 0 48
+
+    config ALARM_RS485_DE_RE_GPIO
+        int "RS-485 DE/RE GPIO"
+        default 18
+        range 0 48
+        help
+            GPIO for driver enable / receiver enable.
+
+    config ALARM_RS485_BAUDRATE
+        int "RS-485 Baudrate"
+        default 9600
+        range 1200 115200
+        help
+            Modbus RTU baudrate. Usar 9600 o 19200.
+
+    config ALARM_RS485_MODBUS_ADDR
+        int "Modbus Slave Address"
+        default 1
+        range 1 247
+        help
+            Modbus slave address for this device.
+endif
+
+# Ethernet PHY Chip (solo uno activo a la vez)
+if CONFIG_ALARM_HAS_ETHERNET
+    choice
+        prompt "Ethernet PHY / Controller Chip (solo uno activo)"
+        default ALARM_ETH_LAN8720
+        
+        config ALARM_ETH_NONE
+            bool "Ninguno (deshabilitar Ethernet)"
+        
+        config ALARM_ETH_LAN8720
+            bool "LAN8720 / LAN8720A (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_RTL8201
+            bool "RTL8201 / RTL8201F (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_DP83848
+            bool "DP83848 (MII/RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_KSZ8041
+            bool "KSZ8041 (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_KSZ8081
+            bool "KSZ8081 (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_LAN8670
+            bool "LAN8670 (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_IP101
+            bool "IP101 (RMII PHY, MAC nativa ESP32)"
+        
+        config ALARM_ETH_W5500
+            bool "W5500 (SPI, TCP/IP offload, funciona en S2/S3/C3/C6)"
+        
+        config ALARM_ETH_ENC28J60
+            bool "ENC28J60 (SPI, solo MAC, stack por software)"
+        
+        config ALARM_ETH_DM9051
+            bool "DM9051 (SPI)"
+        
+        config ALARM_ETH_CH390
+            bool "CH390 (SPI, TCP/IP offload)"
+        
+        config ALARM_ETH_KSZ8851SNL
+            bool "KSZ8851SNL (SPI)"
+    endchoice
+
+    if CONFIG_ALARM_ETH_LAN8720 || CONFIG_ALARM_ETH_RTL8201 || \
+       CONFIG_ALARM_ETH_DP83848 || CONFIG_ALARM_ETH_KSZ8041 || \
+       CONFIG_ALARM_ETH_KSZ8081 || CONFIG_ALARM_ETH_LAN8670 || \
+       CONFIG_ALARM_ETH_IP101
+        
+        # Pines RMII/MII para MAC nativa ESP32
+        config ALARM_ETH_MDC_GPIO
+            int "ETH MDC GPIO"
+            default 23
+            range 0 48
+        
+        config ALARM_ETH_MDIO_GPIO
+            int "ETH MDIO GPIO"
+            default 18
+            range 0 48
+        
+        config ALARM_ETH_CLK_GPIO
+            int "ETH CLK GPIO (-1 para usar GPIO0/MAC interno)"
+            default -1
+            range -1 48
+        
+        config ALARM_ETH_CRS_DV_GPIO
+            int "ETH CRS_DV GPIO"
+            default 27
+            range 0 48
+        
+        config ALARM_ETH_RXD0_GPIO
+            int "ETH RXD0 GPIO"
+            default 25
+            range 0 48
+        
+        config ALARM_ETH_RXD1_GPIO
+            int "ETH RXD1 GPIO"
+            default 26
+            range 0 48
+        
+        config ALARM_ETH_TX_EN_GPIO
+            int "ETH TX_EN GPIO"
+            default 22
+            range 0 48
+        
+        config ALARM_ETH_TXD0_GPIO
+            int "ETH TXD0 GPIO"
+            default 19
+            range 0 48
+        
+        config ALARM_ETH_TXD1_GPIO
+            int "ETH TXD1 GPIO"
+            default 21
+            range 0 48
+        
+        config ALARM_ETH_PHY_POWER_GPIO
+            int "ETH PHY Power GPIO (-1 si siempre encendido)"
+            default -1
+            range -1 48
+        
+        config ALARM_ETH_PHY_ADDR
+            int "ETH PHY Address"
+            default 0
+            range 0 31
+        
+        config ALARM_ETH_PHY_RESET_GPIO
+            int "ETH PHY Reset GPIO (-1 si no se usa)"
+            default -1
+            range -1 48
+    endif
+
+    if CONFIG_ALARM_ETH_W5500 || CONFIG_ALARM_ETH_ENC28J60 || \
+       CONFIG_ALARM_ETH_DM9051 || CONFIG_ALARM_ETH_CH390 || \
+       CONFIG_ALARM_ETH_KSZ8851SNL
+        
+        # Pines SPI para chips sin MAC nativa
+        config ALARM_ETH_SPI_CS_GPIO
+            int "ETH SPI CS GPIO"
+            default 5
+            range 0 48
+        
+        config ALARM_ETH_SPI_INT_GPIO
+            int "ETH SPI INT GPIO (-1 si polling)"
+            default -1
+            range -1 48
+        
+        config ALARM_ETH_SPI_RESET_GPIO
+            int "ETH SPI Reset GPIO (-1 si no se usa)"
+            default -1
+            range -1 48
+    endif
 endif
 
 # Wiegand

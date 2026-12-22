@@ -11,7 +11,7 @@
 #include "freertos/task.h"
 #include <string.h>
 #include <time.h>
-
+#include "config_master.h"
 static const char *TAG = "rtc_drv";
 
 static rtc_driver_t *s_current_driver = NULL;

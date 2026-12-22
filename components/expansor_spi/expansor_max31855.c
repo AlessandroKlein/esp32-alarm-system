@@ -11,6 +11,10 @@
 
 static const char *TAG = "max31855";
 
+// Forward declarations for internal static functions
+static void max31865_write_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t reg, uint8_t value);
+static uint8_t max31865_read_reg(spi_device_handle_t spi, uint8_t cs_gpio, uint8_t reg);
+
 esp_err_t expansor_max31855_init_spi(spi_device_handle_t spi_handle, uint8_t cs_gpio)
 {
     // Configure CS GPIO

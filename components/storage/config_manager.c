@@ -9,6 +9,7 @@
 #include "log_buffer.h"
 #include "esp_log.h"
 #include "cJSON.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "cfg_mgr";

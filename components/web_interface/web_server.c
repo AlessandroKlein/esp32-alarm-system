@@ -10,6 +10,7 @@
 #include "esp_http_server.h"
 #include "esp_vfs.h"
 #include "cJSON.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "web_srv";

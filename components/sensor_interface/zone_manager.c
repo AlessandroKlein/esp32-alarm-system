@@ -7,15 +7,21 @@
 #include "alarm_types.h"
 #include "expansor_spi.h"
 #include "nvs_config.h"
+#include "zone_config.h"
 #include "log_buffer.h"
 #include "esp_log.h"
 #include "esp_adc_cal.h"
+#include "config_master.h"
+#include "rtc_abstraction.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <string.h>
 #include <stdlib.h>
 
 static const char *TAG = "zone_mgr";
+
+extern QueueHandle_t g_alarm_event_queue;
+extern QueueHandle_t g_config_change_queue;
 
 // Zone configuration array
 static zone_config_t s_zones[CONFIG_ALARM_MAX_ZONES + 1]; // 1-indexed
@@ -53,7 +59,7 @@ esp_err_t zone_manager_init(void)
     }
 
     // Load zone configs from NVS
-    nvs_load_all_zone_configs();
+    zone_config_load_all();
 
     ESP_LOGI(TAG, "Zone manager initialized");
     return ESP_OK;
@@ -92,7 +98,7 @@ esp_err_t zone_manager_update_config(uint8_t zone_id, const zone_config_t *confi
     xSemaphoreGive(s_zone_mutex);
 
     // Save to NVS
-    nvs_save_zone_config(zone_id, &new_config);
+    zone_config_save(zone_id, &new_config);
 
     // Notify alarm core
     config_change_t change = {
@@ -121,7 +127,7 @@ esp_err_t zone_manager_set_enabled(uint8_t zone_id, bool enabled)
     xSemaphoreGive(s_zone_mutex);
 
     if (changed) {
-        nvs_save_zone_config(zone_id, &s_zones[zone_id]);
+        zone_config_save(zone_id, &s_zones[zone_id]);
         
         config_change_t change = {
             .type = CONFIG_CHANGE_ZONE_ENABLE,
@@ -358,12 +364,31 @@ esp_err_t zone_manager_validate_config(const zone_config_t *config)
 {
     if (!config) return ESP_ERR_INVALID_ARG;
     if (config->zone_id == 0 || config->zone_id > CONFIG_ALARM_MAX_ZONES) return ESP_ERR_INVALID_ARG;
-    if (config->eol_resistance < 100 || config->eol_resistance > 100000) return ESP_ERR_INVALID_ARG;
+    
+    // Validate EOL mode
+    if (config->eol_mode > EOL_MODE_DEOL) return ESP_ERR_INVALID_ARG;
+    
+    // For EOL modes, validate resistance range
+    if (config->eol_mode != EOL_MODE_NONE) {
+        if (config->eol_resistance < 100 || config->eol_resistance > 100000) return ESP_ERR_INVALID_ARG;
+    }
+    
     if (config->debounce_ms < CONFIG_ALARM_ZONE_DEBOUNCE_MIN_MS || 
         config->debounce_ms > CONFIG_ALARM_ZONE_DEBOUNCE_MAX_MS) return ESP_ERR_INVALID_ARG;
     if (config->expansor_id > CONFIG_ALARM_MAX_EXPANSORS) return ESP_ERR_INVALID_ARG;
     if (config->adc_channel > 7 && config->adc_channel != 0xFF) return ESP_ERR_INVALID_ARG;
     if (config->gpio_pin > 48 && config->gpio_pin != 0xFF) return ESP_ERR_INVALID_ARG;
+    
+    // For expansor-based zones, ensure ADC channel is set
+    if (config->expansor_id > 0 && config->eol_mode != EOL_MODE_NONE) {
+        if (config->adc_channel > 7) return ESP_ERR_INVALID_ARG;
+    }
+    
+    // For GPIO-based zones, ensure GPIO pin is set
+    if (config->expansor_id == 0 && config->eol_mode == EOL_MODE_NONE) {
+        if (config->gpio_pin > 48) return ESP_ERR_INVALID_ARG;
+    }
+    
     return ESP_OK;
 }
 

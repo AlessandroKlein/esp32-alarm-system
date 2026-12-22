@@ -7,8 +7,12 @@
 #include "expansor_spi.h"
 #include "alarm_state_machine.h"
 #include "log_buffer.h"
+#include "alarm_types.h"
 #include "esp_log.h"
 #include "esp_adc_cal.h"
+#include "config_master.h"
+#include "rtc_abstraction.h"
+#include "driver/gpio.h"
 #include <math.h>
 
 static const char *TAG = "pwr_mon";
@@ -27,6 +31,12 @@ static struct {
     float mains_voltage;
     int8_t last_mains_state; // -1=unknown, 0=lost, 1=present
 } s_ctx = {0};
+
+extern QueueHandle_t g_alarm_event_queue;
+extern QueueHandle_t g_config_change_queue;
+extern QueueHandle_t g_log_queue;
+
+static void IRAM_ATTR power_mains_isr(void *arg);
 
 esp_err_t power_monitor_init(void)
 {

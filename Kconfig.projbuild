@@ -15,8 +15,92 @@ config ALARM_HAS_ETHERNET
     bool "Enable Ethernet Support"
     default y
     help
-        Enable Ethernet (LAN8720/DP83848) as primary communication.
-        Requires external PHY.
+        Enable Ethernet as primary communication.
+        Requires external PHY (MAC native) or SPI Ethernet module.
+
+config ALARM_ETH_MAC_NATIVE
+    bool "Enable Native Ethernet MAC (RMII/MII)"
+    default y if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4 || CONFIG_IDF_TARGET_ESP32P4
+    default n if CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6
+    depends on ALARM_HAS_ETHERNET
+    help
+        Use ESP32 internal Ethernet MAC with external PHY.
+        Only available on ESP32, H2, H4, P4 (chips with EMAC).
+
+config ALARM_ETH_SPI
+    bool "Enable SPI Ethernet (W5500/ENC28J60/DM9051/CH390/KSZ8851SNL)"
+    default n
+    depends on ALARM_HAS_ETHERNET
+    help
+        Use SPI-based Ethernet controller.
+        Works on all targets including S2/S3/C3/C6.
+
+# Ethernet PHY selection for MAC native
+if ALARM_ETH_MAC_NATIVE
+
+choice
+    prompt "Ethernet PHY Chip"
+    default ALARM_ETH_LAN8720
+    help
+        Select PHY chip for native MAC.
+
+config ALARM_ETH_LAN8720
+    bool "LAN8720 / LAN8720A (RMII)"
+
+config ALARM_ETH_IP101
+    bool "IP101 (RMII)"
+
+config ALARM_ETH_DP83848
+    bool "DP83848 (MII/RMII)"
+
+config ALARM_ETH_KSZ8041
+    bool "KSZ8041 (RMII)"
+
+config ALARM_ETH_KSZ8081
+    bool "KSZ8081 (RMII)"
+
+config ALARM_ETH_RTL8201
+    bool "RTL8201 / RTL8201F (RMII)"
+
+config ALARM_ETH_LAN8670
+    bool "LAN8670 (RMII)"
+
+endchoice
+
+# Ethernet MAC native pins
+config ALARM_ETH_MDC
+    int "ETH MDC GPIO"
+    range 0 48
+    default 23 if CONFIG_IDF_TARGET_ESP32
+    default 23 if CONFIG_IDF_TARGET_ESP32S3
+    default 23 if CONFIG_IDF_TARGET_ESP32H2
+    default 23 if CONFIG_IDF_TARGET_ESP32H4
+    default 31 if CONFIG_IDF_TARGET_ESP32P4
+    depends on ALARM_ETH_MAC_NATIVE
+
+config ALARM_ETH_MDIO
+    int "ETH MDIO GPIO"
+    range 0 48
+    default 18 if CONFIG_IDF_TARGET_ESP32
+    default 18 if CONFIG_IDF_TARGET_ESP32S3
+    default 18 if CONFIG_IDF_TARGET_ESP32H2
+    default 18 if CONFIG_IDF_TARGET_ESP32H4
+    default 52 if CONFIG_IDF_TARGET_ESP32P4
+    depends on ALARM_ETH_MAC_NATIVE
+
+config ALARM_ETH_PHY_ADDR
+    int "ETH PHY Address"
+    range 0 31
+    default 0
+    depends on ALARM_ETH_MAC_NATIVE
+
+config ALARM_ETH_PHY_RESET
+    int "ETH PHY Reset GPIO"
+    range -1 48
+    default -1
+    depends on ALARM_ETH_MAC_NATIVE
+
+endif # ALARM_ETH_MAC_NATIVE
 
 config ALARM_HAS_CAN
     bool "Enable CAN Bus Support"

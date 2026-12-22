@@ -12,6 +12,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "config_master.h"
+#include "esp_task_wdt.h"
 #include <string.h>
 
 static const char *TAG = "can_bus";
@@ -26,6 +28,14 @@ static const char *TAG = "can_bus";
 // Protocol: 11-bit ID = zone_id (0-2047) for zone frames
 // System frames use fixed IDs above
 
+// Forward declarations
+static void can_rx_task(void *pvParameters);
+static void can_tx_task(void *pvParameters);
+static void process_can_message(const twai_message_t *msg);
+static void handle_can_command(uint16_t zone_id, const uint8_t *data, uint8_t len);
+static void handle_can_zone_config(uint16_t zone_id, const uint8_t *data, uint8_t len);
+static void handle_can_firmware(const uint8_t *data, uint8_t len);
+
 static QueueHandle_t s_can_rx_queue = NULL;
 static QueueHandle_t s_can_tx_queue = NULL;
 static TaskHandle_t s_can_rx_task = NULL;
@@ -34,7 +44,26 @@ static bool s_initialized = false;
 
 esp_err_t can_bus_init(void)
 {
-    ESP_LOGI(TAG, "Initializing CAN bus");
+    const char *transceiver = "desconocido";
+#if CONFIG_ALARM_USE_CAN_SN65HVD230
+    transceiver = "Waveshare SN65HVD230";
+#elif CONFIG_ALARM_USE_CAN_TJA1051
+    transceiver = "CJMCU-1051 TJA1051";
+#endif
+    ESP_LOGI(TAG, "Initializing CAN bus (transceiver: %s)", transceiver);
+
+#if CONFIG_ALARM_CAN_STBY_GPIO >= 0
+    gpio_config_t stby_conf = {
+        .pin_bit_mask = (1ULL << CONFIG_ALARM_CAN_STBY_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&stby_conf);
+    gpio_set_level(CONFIG_ALARM_CAN_STBY_GPIO, 0); // Out of standby
+    ESP_LOGI(TAG, "CAN STBY on GPIO %d", CONFIG_ALARM_CAN_STBY_GPIO);
+#endif
 
     // TWAI configuration - ESP-IDF 5.x compatible
     twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(
@@ -46,6 +75,12 @@ esp_err_t can_bus_init(void)
     // Set bitrate - ESP-IDF 5.x uses manual timing config
     twai_timing_config_t t_config;
     switch (CONFIG_ALARM_CAN_BITRATE) {
+        case 50000:
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_50KBITS();
+            break;
+        case 100000:
+            t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_100KBITS();
+            break;
         case 125000:
             t_config = (twai_timing_config_t)TWAI_TIMING_CONFIG_125KBITS();
             break;

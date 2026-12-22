@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_adc_cal.h"
 #include "driver/adc.h"
+#include "config_master.h"
 #include <math.h>
 
 static const char *TAG = "eol_adc";

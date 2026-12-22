@@ -11,6 +11,7 @@
 #include "esp_event.h"
 #include "mqtt_client.h"
 #include "cJSON.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "mqtt_ha";

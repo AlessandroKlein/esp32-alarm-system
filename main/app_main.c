@@ -14,6 +14,7 @@
 #include "nvs_flash.h"
 #include "esp_timer.h"
 #include "driver/gpio.h"
+#include "esp_task_wdt.h"
 
 #include "alarm_state_machine.h"
 #include "zone_manager.h"
@@ -28,7 +29,12 @@
 #include "rs485_modbus.h"
 #include "rf_433.h"
 #include "wiegand.h"
+#include "ethernet.h"
+#include "security.h"
 #include "board_config.h"
+#include "mqtt_ha.h"
+#include "config_manager.h"
+#include "config_master.h"
 
 static const char *TAG = "app_main";
 
@@ -116,6 +122,22 @@ void app_main(void)
     // Initialize expansor SPI
     ESP_ERROR_CHECK(expansor_spi_init());
 
+    // Initialize I2C expansors if enabled
+#if CONFIG_ALARM_USE_EXPANSOR_ADS1115
+    // ADS1115 is initialized on first use via expansor_ads1115_init()
+    // But we can initialize it here if we know the device ID and address
+    // For now, the driver initializes I2C bus on first init call
+    ESP_LOGI(TAG, "ADS1115 I2C ADC support enabled");
+#endif
+
+#if CONFIG_ALARM_USE_EXPANSOR_MCP23017
+    ESP_LOGI(TAG, "MCP23017 I2C GPIO support enabled");
+#endif
+
+#if CONFIG_ALARM_USE_EXPANSOR_PCF8575
+    ESP_LOGI(TAG, "PCF8575 I2C GPIO support enabled");
+#endif
+
     // Initialize sensor interface (zones)
     ESP_ERROR_CHECK(zone_manager_init());
 
@@ -136,6 +158,29 @@ void app_main(void)
     ESP_ERROR_CHECK(wiegand_init());
 #endif
 
+    // Initialize security & resilience modules
+#if CONFIG_ALARM_USE_TAMPER_SWITCH
+    ESP_ERROR_CHECK(tamper_switch_init());
+#endif
+
+#if CONFIG_ALARM_USE_HW_WATCHDOG
+    ESP_ERROR_CHECK(hw_watchdog_init());
+#endif
+
+#if CONFIG_ALARM_USE_CELLULAR
+    ESP_ERROR_CHECK(cellular_init());
+#endif
+
+#if CONFIG_ALARM_USE_RTC_BATTERY_BACKUP
+    ESP_ERROR_CHECK(rtc_battery_backup_init());
+#endif
+
+#if CONFIG_ALARM_USE_STATE_PERSISTENCE
+    if (alarm_state_persist_load() != ESP_OK) {
+        ESP_LOGW(TAG, "No saved alarm state found, starting fresh");
+    }
+#endif
+
     // Initialize alarm state machine
     ESP_ERROR_CHECK(alarm_state_machine_init());
 
@@ -146,12 +191,57 @@ void app_main(void)
     ESP_ERROR_CHECK(core0_task_init());
 
     ESP_LOGI(TAG, "All tasks started. System ready.");
-    
-    // Main task can monitor or just sleep
+
+    // Start Access Point if Wi-Fi AP mode is configured
+#if CONFIG_ALARM_USE_WIFI_MODE_AP || CONFIG_ALARM_USE_WIFI_MODE_AP_STA
+    web_config_start_ap(CONFIG_ALARM_WEB_AP_SSID, CONFIG_ALARM_WEB_AP_PASSWORD,
+                        CONFIG_ALARM_WEB_AP_CHANNEL);
+#endif
+
+    TickType_t last_wake = xTaskGetTickCount();
+    const TickType_t period = pdMS_TO_TICKS(1000);
+
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(10000));
-        ESP_LOGI(TAG, "System running - State: %d, Free heap: %zu", 
-                 g_alarm_state, esp_get_free_heap_size());
+        // Feed hardware watchdog
+#if CONFIG_ALARM_USE_HW_WATCHDOG
+        hw_watchdog_feed();
+#endif
+
+        // Check tamper switch
+#if CONFIG_ALARM_USE_TAMPER_SWITCH
+        if (tamper_switch_is_triggered()) {
+            tamper_event_t te = tamper_switch_get_event();
+            ESP_LOGE(TAG, "TAMPER DETECTED: %d", te);
+            // Trigger 24h zone alarm via state machine
+            alarm_event_t event = {
+                .timestamp = rtc_get_unix_time(),
+                .event_counter = log_buffer_get_event_counter(),
+                .type = EVENT_ZONE_TAMPER,
+                .zone_id = 0,
+                .user_id = 0,
+                .data = (uint32_t)te,
+                .value = 1
+            };
+            xQueueSend(g_alarm_event_queue, &event, 0);
+        }
+#endif
+
+        // Process cellular incoming commands
+#if CONFIG_ALARM_USE_CELLULAR
+        cellular_process_incoming();
+#endif
+
+        // Periodic state persistence
+#if CONFIG_ALARM_USE_STATE_PERSISTENCE
+        static uint32_t last_persist = 0;
+        uint32_t now = rtc_get_unix_time();
+        if (now - last_persist > 300) { // every 5 minutes
+            alarm_state_persist_save();
+            last_persist = now;
+        }
+#endif
+
+        vTaskDelayUntil(&last_wake, period);
     }
 }
 
@@ -370,8 +460,12 @@ void core0_network_task(void *pvParameters)
     
     // Initialize Ethernet
 #if CONFIG_ALARM_HAS_ETHERNET
-    // Ethernet init would go here
-    ESP_LOGI(TAG, "Ethernet initialized");
+    ESP_ERROR_CHECK(eth_init());
+    if (eth_is_initialized()) {
+        ESP_LOGI(TAG, "Ethernet initialized (chip: %s)", eth_get_chip_name());
+    } else {
+        ESP_LOGW(TAG, "Ethernet no se inicializó (chip no seleccionado)");
+    }
 #endif
 
     // Initialize WiFi (if enabled)

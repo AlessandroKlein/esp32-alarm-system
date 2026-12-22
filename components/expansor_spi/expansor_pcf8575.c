@@ -1,0 +1,238 @@
+/*
+ * ESP32 Alarm System - PCF8575 I2C GPIO Expansor Driver
+ * 16-bit GPIO expansor vía I2C para zonas digitales y relés
+ */
+
+#include "expansor_pcf8575.h"
+#include "esp_log.h"
+#include "driver/i2c.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include <string.h>
+
+static const char *TAG = "pcf8575";
+
+#define PCF8575_MAX_DEVICES   8
+#define PCF8575_I2C_PORT      I2C_NUM_0
+#define PCF8575_I2C_FREQ_HZ   400000
+
+/* Tabla de dispositivos PCF8575 */
+static pcf8575_info_t s_pcf8575_devices[PCF8575_MAX_DEVICES] = {0};
+static uint8_t s_pcf8575_count = 0;
+static bool s_i2c_initialized = false;
+
+/* Escribir 16 bits al PCF8575 (dos bytes: GPIO0, GPIO1) */
+static esp_err_t pcf8575_write16(uint8_t device_idx, uint16_t value)
+{
+    if (device_idx >= s_pcf8575_count) return ESP_ERR_INVALID_ARG;
+
+    uint8_t i2c_addr = s_pcf8575_devices[device_idx].i2c_addr;
+    uint8_t write_buf[2] = {(uint8_t)(value & 0xFF), (uint8_t)(value >> 8)};
+
+    i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    i2c_master_start(cmd);
+    i2c_master_write_byte(cmd, (i2c_addr << 1) | I2C_MASTER_WRITE, true);
+    i2c_master_write(cmd, write_buf, 2, true);
+    i2c_master_stop(cmd);
+
+    esp_err_t ret = i2c_master_cmd_begin(PCF8575_I2C_PORT, cmd, pdMS_TO_TICKS(100));
+    i2c_cmd_link_delete(cmd);
+
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "PCF8575 error escribiendo addr=0x%02X: %s",
+                 i2c_addr, esp_err_to_name(ret));
+    }
+
+    return ret;
+}
+
+/* Leer 16 bits del PCF8575 (dos bytes: GPIO0, GPIO1) */
+static esp_err_t pcf8575_read16(uint8_t device_idx, uint16_t *value)
+{
+    if (device_idx >= s_pcf8575_count || !value) return ESP_ERR_INVALID_ARG;
+
+    uint8_t i2c_addr = s_pcf8575_devices[device_idx].i2c_addr;
+    uint8_t read_buf[2];
+
+    i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    i2c_master_start(cmd);
+    i2c_master_write_byte(cmd, (i2c_addr << 1) | I2C_MASTER_READ, true);
+    i2c_master_read(cmd, read_buf, 2, I2C_MASTER_LAST_NACK);
+    i2c_master_stop(cmd);
+
+    esp_err_t ret = i2c_master_cmd_begin(PCF8575_I2C_PORT, cmd, pdMS_TO_TICKS(100));
+    i2c_cmd_link_delete(cmd);
+
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "PCF8575 error leyendo addr=0x%02X: %s",
+                 i2c_addr, esp_err_to_name(ret));
+        return ret;
+    }
+
+    *value = (uint16_t)read_buf[0] | ((uint16_t)read_buf[1] << 8);
+    return ESP_OK;
+}
+
+esp_err_t expansor_pcf8575_init(uint8_t device_id, uint8_t i2c_addr,
+                                 uint8_t sda_gpio, uint8_t scl_gpio)
+{
+    ESP_LOGI(TAG, "Inicializando PCF8575 device_id=%d addr=0x%02X SDA=%d SCL=%d",
+             device_id, i2c_addr, sda_gpio, scl_gpio);
+
+    if (s_pcf8575_count >= PCF8575_MAX_DEVICES) {
+        ESP_LOGE(TAG, "Máximo de dispositivos PCF8575 alcanzado (%d)", PCF8575_MAX_DEVICES);
+        return ESP_ERR_NO_MEM;
+    }
+
+    if (i2c_addr < 0x20 || i2c_addr > 0x27) {
+        ESP_LOGE(TAG, "Dirección I2C inválida 0x%02X, usar 0x20-0x27", i2c_addr);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    /* Inicializar bus I2C si no está hecho */
+    if (!s_i2c_initialized) {
+        i2c_config_t i2c_conf = {
+            .mode = I2C_MODE_MASTER,
+            .sda_io_num = sda_gpio,
+            .scl_io_num = scl_gpio,
+            .sda_pullup_en = GPIO_PULLUP_ENABLE,
+            .scl_pullup_en = GPIO_PULLUP_ENABLE,
+            .master.clk_speed = PCF8575_I2C_FREQ_HZ,
+        };
+        esp_err_t ret = i2c_param_config(PCF8575_I2C_PORT, &i2c_conf);
+        if (ret != ESP_OK) return ret;
+        ret = i2c_driver_install(PCF8575_I2C_PORT, I2C_MODE_MASTER, 0, 0, 0);
+        if (ret != ESP_OK) return ret;
+        s_i2c_initialized = true;
+        ESP_LOGI(TAG, "Bus I2C inicializado para PCF8575 (SDA=%d, SCL=%d)", sda_gpio, scl_gpio);
+    }
+
+    /* Registrar dispositivo */
+    uint8_t idx = s_pcf8575_count;
+    s_pcf8575_devices[idx].device_id = device_id;
+    s_pcf8575_devices[idx].i2c_addr = i2c_addr;
+    s_pcf8575_devices[idx].sda_gpio = sda_gpio;
+    s_pcf8575_devices[idx].scl_gpio = scl_gpio;
+    s_pcf8575_devices[idx].enabled = true;
+    s_pcf8575_devices[idx].detected = false;
+    s_pcf8575_devices[idx].gpio_state = 0;
+    s_pcf8575_devices[idx].direction = 0xFFFF; // Todos entrada por defecto
+    snprintf(s_pcf8575_devices[idx].name, sizeof(s_pcf8575_devices[idx].name),
+             "PCF8575 #%d", device_id);
+    s_pcf8575_count++;
+
+    /* Probar comunicación leyendo el estado */
+    uint16_t gpio_state;
+    esp_err_t ret = pcf8575_read16(idx, &gpio_state);
+    if (ret == ESP_OK) {
+        s_pcf8575_devices[idx].detected = true;
+        s_pcf8575_devices[idx].gpio_state = gpio_state;
+        ESP_LOGI(TAG, "PCF8575 detectado y configurado (device_id=%d, GPIO=0x%04X)",
+                 device_id, gpio_state);
+    } else {
+        ESP_LOGW(TAG, "PCF8575 no respondió (device_id=%d, addr=0x%02X)",
+                 device_id, i2c_addr);
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t expansor_pcf8575_read_gpio(uint8_t device_id, uint16_t *gpio_state)
+{
+    if (!gpio_state) return ESP_ERR_INVALID_ARG;
+
+    uint8_t idx = 0xFF;
+    for (uint8_t i = 0; i < s_pcf8575_count; i++) {
+        if (s_pcf8575_devices[i].device_id == device_id) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == 0xFF) return ESP_ERR_NOT_FOUND;
+    if (!s_pcf8575_devices[idx].enabled || !s_pcf8575_devices[idx].detected) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t ret = pcf8575_read16(idx, gpio_state);
+    if (ret == ESP_OK) {
+        s_pcf8575_devices[idx].gpio_state = *gpio_state;
+    }
+    return ret;
+}
+
+esp_err_t expansor_pcf8575_write_gpio(uint8_t device_id, uint16_t gpio_state)
+{
+    uint8_t idx = 0xFF;
+    for (uint8_t i = 0; i < s_pcf8575_count; i++) {
+        if (s_pcf8575_devices[i].device_id == device_id) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == 0xFF) return ESP_ERR_NOT_FOUND;
+    if (!s_pcf8575_devices[idx].enabled || !s_pcf8575_devices[idx].detected) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    esp_err_t ret = pcf8575_write16(idx, gpio_state);
+    if (ret == ESP_OK) {
+        s_pcf8575_devices[idx].gpio_state = gpio_state;
+    }
+    return ret;
+}
+
+esp_err_t expansor_pcf8575_set_direction(uint8_t device_id, uint16_t direction)
+{
+    uint8_t idx = 0xFF;
+    for (uint8_t i = 0; i < s_pcf8575_count; i++) {
+        if (s_pcf8575_devices[i].device_id == device_id) {
+            idx = i;
+            break;
+        }
+    }
+    if (idx == 0xFF) return ESP_ERR_NOT_FOUND;
+    if (!s_pcf8575_devices[idx].enabled || !s_pcf8575_devices[idx].detected) {
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    /* PCF8575 no tiene registro de dirección explícito;
+       la dirección se gestiona por software (1=entrada, 0=salida) */
+    s_pcf8575_devices[idx].direction = direction;
+    return ESP_OK;
+}
+
+esp_err_t expansor_pcf8575_get_info(uint8_t device_id, pcf8575_info_t *info)
+{
+    if (!info) return ESP_ERR_INVALID_ARG;
+
+    for (uint8_t i = 0; i < s_pcf8575_count; i++) {
+        if (s_pcf8575_devices[i].device_id == device_id) {
+            memcpy(info, &s_pcf8575_devices[i], sizeof(pcf8575_info_t));
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+esp_err_t expansor_pcf8575_set_enabled(uint8_t device_id, bool enabled)
+{
+    for (uint8_t i = 0; i < s_pcf8575_count; i++) {
+        if (s_pcf8575_devices[i].device_id == device_id) {
+            s_pcf8575_devices[i].enabled = enabled;
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_NOT_FOUND;
+}
+
+esp_err_t expansor_pcf8575_deinit_all(void)
+{
+    if (s_i2c_initialized) {
+        i2c_driver_delete(PCF8575_I2C_PORT);
+        s_i2c_initialized = false;
+    }
+    memset(s_pcf8575_devices, 0, sizeof(s_pcf8575_devices));
+    s_pcf8575_count = 0;
+    ESP_LOGI(TAG, "Todos los PCF8575 deinitializados");
+    return ESP_OK;
+}

@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "nvs.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "nvs_cfg";

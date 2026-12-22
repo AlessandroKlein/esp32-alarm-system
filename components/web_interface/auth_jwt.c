@@ -10,6 +10,7 @@
 #include "mbedtls/sha256.h"
 #include <string.h>
 #include <time.h>
+#include "config_master.h"
 
 static const char *TAG = "auth_jwt";
 

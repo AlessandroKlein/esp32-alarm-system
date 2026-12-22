@@ -13,10 +13,27 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "config_master.h"
+#include "rtc_abstraction.h"
+#include "esp_task_wdt.h"
+#include "../power_monitor/siren_control.h"
 #include <string.h>
 #include <stdint.h>
 
 static const char *TAG = "rs485";
+
+// Forward declarations
+static void rs485_task(void *pvParameters);
+static void process_modbus_frame(const uint8_t *frame, uint16_t len);
+static void handle_read_registers(const uint8_t *frame, uint16_t len);
+static void handle_write_single_register(const uint8_t *frame, uint16_t len);
+static void handle_write_multiple_registers(const uint8_t *frame, uint16_t len);
+static void handle_read_device_id(const uint8_t *frame, uint16_t len);
+static void send_exception_response(uint8_t addr, uint8_t function, uint8_t exception_code);
+static void send_rs485_response(const uint8_t *data, uint16_t len);
+static void process_control_register(uint16_t value);
+
+extern QueueHandle_t g_alarm_event_queue;
 
 #define RS485_UART_NUM        CONFIG_ALARM_RS485_UART_NUM
 #define RS485_TX_GPIO         CONFIG_ALARM_RS485_TX_GPIO
@@ -65,7 +82,19 @@ static uint16_t modbus_crc16(const uint8_t *data, uint16_t len)
 
 esp_err_t rs485_modbus_init(void)
 {
-    ESP_LOGI(TAG, "Initializing RS-485 Modbus RTU");
+    const char *transceiver = "desconocido";
+#if CONFIG_ALARM_USE_RS485_SIT3088E
+    transceiver = "SIT3088E";
+#elif CONFIG_ALARM_USE_RS485_MAX3485
+    transceiver = "MAX3485";
+#elif CONFIG_ALARM_USE_RS485_SN65HVD75
+    transceiver = "SN65HVD75";
+#elif CONFIG_ALARM_USE_RS485_ADM2483BRWZ
+    transceiver = "ADM2483BRWZ";
+#elif CONFIG_ALARM_USE_RS485_TD501D485H
+    transceiver = "TD501D485H";
+#endif
+    ESP_LOGI(TAG, "Initializing RS-485 Modbus RTU (transceiver: %s)", transceiver);
 
     // Configure UART
     uart_config_t uart_config = {

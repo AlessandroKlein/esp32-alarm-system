@@ -9,6 +9,7 @@
 #include "log_buffer.h"
 #include "rtc_abstraction.h"
 #include "esp_log.h"
+#include "config_master.h"
 #include <string.h>
 
 static const char *TAG = "bypass_mgr";

@@ -7,6 +7,7 @@
 #pragma once
 
 #include "sdkconfig.h"
+#include "config_master.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -103,12 +104,14 @@ extern "C" {
 #endif
 
 // Wiegand
+#if CONFIG_ALARM_HAS_WIEGAND
 #ifndef ALARM_PIN_WIEGAND_D0
     #define ALARM_PIN_WIEGAND_D0    CONFIG_ALARM_WIEGAND_D0_GPIO
 #endif
 
 #ifndef ALARM_PIN_WIEGAND_D1
     #define ALARM_PIN_WIEGAND_D1    CONFIG_ALARM_WIEGAND_D1_GPIO
+#endif
 #endif
 
 // CAN Bus
@@ -125,6 +128,7 @@ extern "C" {
 #endif
 
 // RS-485
+#if CONFIG_ALARM_HAS_RS485
 #ifndef ALARM_PIN_RS485_TX
     #define ALARM_PIN_RS485_TX      CONFIG_ALARM_RS485_TX_GPIO
 #endif
@@ -135,6 +139,7 @@ extern "C" {
 
 #ifndef ALARM_PIN_RS485_DE_RE
     #define ALARM_PIN_RS485_DE_RE   CONFIG_ALARM_RS485_DE_RE_GPIO
+#endif
 #endif
 
 // RF (CC1101)
@@ -151,6 +156,7 @@ extern "C" {
 #endif
 
 // Expansor SPI
+#if CONFIG_ALARM_HAS_EXPANSOR_SPI
 #ifndef ALARM_PIN_EXPANSOR_SPI_CLK
     #define ALARM_PIN_EXPANSOR_SPI_CLK  CONFIG_ALARM_EXPANSOR_SPI_CLK_GPIO
 #endif
@@ -162,8 +168,10 @@ extern "C" {
 #ifndef ALARM_PIN_EXPANSOR_SPI_MOSI
     #define ALARM_PIN_EXPANSOR_SPI_MOSI CONFIG_ALARM_EXPANSOR_SPI_MOSI_GPIO
 #endif
+#endif
 
 // RTC SPI
+#if CONFIG_ALARM_HAS_RTC
 #ifndef ALARM_PIN_RTC_SPI_CS
     #define ALARM_PIN_RTC_SPI_CS    CONFIG_ALARM_RTC_SPI_CS_GPIO
 #endif
@@ -188,10 +196,13 @@ extern "C" {
 #ifndef ALARM_PIN_RTC_I2C_SCL
     #define ALARM_PIN_RTC_I2C_SCL   CONFIG_ALARM_RTC_I2C_SCL_GPIO
 #endif
+#endif
 
 // Power Monitoring
+#if CONFIG_ALARM_HAS_POWER_MONITOR
 #ifndef ALARM_PIN_MAINS_DETECT
     #define ALARM_PIN_MAINS_DETECT  CONFIG_ALARM_POWER_MAINS_GPIO
+#endif
 #endif
 
 // Ethernet (LAN8720 RMII)
