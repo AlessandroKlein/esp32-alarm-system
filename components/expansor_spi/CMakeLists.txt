@@ -10,5 +10,5 @@ idf_component_register(SRCS "expansor_spi.c"
                                "expansor_74lvc138a.c"
                                "expansor_sc16is750.c"
                        INCLUDE_DIRS "." "../alarm_core"
-                       REQUIRES alarm_core
-                       PRIV_REQUIRES driver freertos)
+                       REQUIRES alarm_core driver
+                       PRIV_REQUIRES freertos)

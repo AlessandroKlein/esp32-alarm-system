@@ -114,7 +114,7 @@ void app_main(void)
     }
 
     // Initialize RTC
-    ESP_ERROR_CHECK(rtc_init());
+    ESP_ERROR_CHECK(rtc_driver_init());
     
     // Initialize power monitoring
     ESP_ERROR_CHECK(power_monitor_init());

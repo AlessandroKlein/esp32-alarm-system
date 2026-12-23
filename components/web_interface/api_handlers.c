@@ -6,6 +6,7 @@
 #include "api_handlers.h"
 #include "alarm_state_machine.h"
 #include "zone_manager.h"
+#include "zone_config.h"
 #include "nvs_config.h"
 #include "log_buffer.h"
 #include "expansor_spi.h"
@@ -13,6 +14,7 @@
 #include "wiegand.h"
 #include "auth_jwt.h"
 #include "web_server.h"
+#include "rtc_abstraction.h"
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "cJSON.h"
@@ -20,6 +22,9 @@
 #include <string.h>
 
 static const char *TAG = "api_hdlr";
+
+// Boot time for uptime calculation
+static uint32_t s_boot_time = 0;
 
 // Helper: send JSON response
 static esp_err_t send_json_response(httpd_req_t *req, cJSON *json, int status)
@@ -718,7 +723,25 @@ esp_err_t api_rf_enroll(httpd_req_t *req)
         return send_error(req, 403, "Insufficient permissions");
     }
 
-    cJSON *json = cJSON_Parse(buf); // buf from request body
+    int content_len = req->content_len;
+    if (content_len <= 0 || content_len > 1024) {
+        return send_error(req, 400, "Invalid request body");
+    }
+    
+    char *buf = malloc(content_len + 1);
+    if (!buf) return send_error(req, 500, "Out of memory");
+    
+    int ret = httpd_req_recv(req, buf, content_len);
+    if (ret <= 0) {
+        free(buf);
+        return send_error(req, 400, "Failed to read body");
+    }
+    buf[ret] = '\0';
+    
+    cJSON *json = cJSON_Parse(buf);
+    free(buf);
+    if (!json) return send_error(req, 400, "Invalid JSON");
+    
     cJSON *timeout = cJSON_GetObjectItem(json, "timeout");
     uint32_t timeout_sec = cJSON_IsNumber(timeout) ? timeout->valueint : 60;
     cJSON_Delete(json);
@@ -906,40 +929,14 @@ esp_err_t api_factory_reset(httpd_req_t *req)
     return ESP_OK;
 }
 
-// WebSocket handler
+// WebSocket handler - simplified for now
 esp_err_t api_websocket_handler(httpd_req_t *req)
 {
     if (req->method == HTTP_GET) {
-        // Upgrade to WebSocket
-        return ESP_OK;
+        // WebSocket upgrade not implemented yet
+        return send_error(req, 501, "WebSocket not implemented");
     }
-    
-    httpd_ws_frame_t ws_pkt;
-    memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
-    ws_pkt.type = HTTPD_WS_TYPE_TEXT;
-    
-    esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
-    if (ret != ESP_OK) return ret;
-    
-    if (ws_pkt.len > 0) {
-        uint8_t *buf = malloc(ws_pkt.len + 1);
-        if (buf) {
-            ws_pkt.payload = buf;
-            ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
-            if (ret == ESP_OK) {
-                buf[ws_pkt.len] = '\0';
-                // Process incoming WebSocket message
-                cJSON *msg = cJSON_Parse((char*)buf);
-                if (msg) {
-                    // Handle messages (ping, subscribe, etc.)
-                    cJSON_Delete(msg);
-                }
-            }
-            free(buf);
-        }
-    }
-    
-    return ESP_OK;
+    return send_error(req, 405, "Method not allowed");
 }
 
 // POST /api/ota
@@ -967,9 +964,6 @@ esp_err_t api_serve_static(httpd_req_t *req)
     httpd_resp_send(req, html, strlen(html));
     return ESP_OK;
 }
-
-// Boot time for uptime calculation
-static uint32_t s_boot_time = 0;
 
 void api_set_boot_time(uint32_t time)
 {

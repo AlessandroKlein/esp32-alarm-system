@@ -71,10 +71,10 @@ static esp_err_t api_config_get_zones(httpd_req_t *req)
 {
     uint8_t user_id, permissions;
     if (!auth_jwt_verify_from_req(req, &user_id, &permissions)) {
-        return httpd_resp_send_401(req);
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
     }
     if (!(permissions & (1 << 4))) {
-        return httpd_resp_send_403(req);
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Forbidden");
     }
 
     cJSON *json = cJSON_CreateObject();
@@ -112,7 +112,7 @@ static esp_err_t api_config_get_wifi(httpd_req_t *req)
 {
     uint8_t user_id, permissions;
     if (!auth_jwt_verify_from_req(req, &user_id, &permissions)) {
-        return httpd_resp_send_401(req);
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
     }
 
     cJSON *json = cJSON_CreateObject();
@@ -134,7 +134,7 @@ static esp_err_t api_config_get_access(httpd_req_t *req)
 {
     uint8_t user_id, permissions;
     if (!auth_jwt_verify_from_req(req, &user_id, &permissions)) {
-        return httpd_resp_send_401(req);
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
     }
 
     cJSON *json = cJSON_CreateObject();

@@ -6,6 +6,7 @@
 
 #include "esp_err.h"
 #include "driver/spi_master.h"
+#include "driver/gpio.h"
 #include <stdbool.h>
 
 #ifdef __cplusplus

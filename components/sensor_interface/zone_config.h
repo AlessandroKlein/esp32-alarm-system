@@ -6,6 +6,7 @@
 
 #include "alarm_types.h"
 #include "esp_err.h"
+#include "cJSON.h"
 
 #ifdef __cplusplus
 extern "C" {

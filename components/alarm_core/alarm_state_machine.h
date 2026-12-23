@@ -39,6 +39,15 @@ bool zone_should_trigger(uint8_t zone_id, alarm_state_t state, zone_state_t zone
 esp_err_t zone_bypass(uint8_t zone_id, bool bypass);
 bool zone_is_bypassed(uint8_t zone_id);
 void zone_unbypass_all(void);
+uint8_t zone_get_bypassed_count(void);
+
+// Utilities
+const char *alarm_state_to_string(alarm_state_t state);
+const char *zone_state_to_string(zone_state_t state);
+const char *zone_type_to_string(zone_type_t type);
+
+// CRC16 for persistence validation
+uint16_t crc16_calculate(const uint8_t *data, size_t len);
 
 #ifdef __cplusplus
 }

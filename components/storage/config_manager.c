@@ -7,12 +7,21 @@
 #include "nvs_config.h"
 #include "zone_config.h"
 #include "log_buffer.h"
+#include "alarm_state_machine.h"
 #include "esp_log.h"
 #include "cJSON.h"
 #include "config_master.h"
+#include "../main/board_config.h"
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <dirent.h>
+#include <time.h>
+#include "rtc_abstraction.h"
 
 static const char *TAG = "cfg_mgr";
+
+static void config_manager_cleanup_old_backups(void);
 
 #define CONFIG_BACKUP_DIR "/littlefs/config_backups"
 #define CONFIG_BACKUP_PREFIX "backup_"
@@ -300,7 +309,7 @@ esp_err_t config_manager_restore_from_file(const char *path)
                 if (cJSON_IsString(name)) strncpy(user.name, name->valuestring, sizeof(user.name)-1);
                 if (cJSON_IsNumber(perms)) user.permissions = perms->valueint;
                 if (cJSON_IsNumber(rf_id)) user.rf_remote_id = rf_id->valueint;
-                if (cJSON.IsNumber(wg_id)) user.wiegand_card_id = wg_id->valueint;
+                if (cJSON_IsNumber(wg_id)) user.wiegand_card_id = wg_id->valueint;
                 if (cJSON_IsBool(enabled)) user.enabled = cJSON_IsTrue(enabled);
                 
                 if (user.user_id > 0 && user.user_id <= CONFIG_ALARM_MAX_USERS) {
@@ -382,11 +391,11 @@ esp_err_t config_manager_list_backups(cJSON *root)
     cJSON *backups = cJSON_CreateArray();
     struct dirent *entry;
     while ((entry = readdir(dir)) != NULL) {
-        if (strncmp(entry->d_name, CONFIG_BACKUP_PREFIX, strlen(CONFIG_BACKUP_PREFIX)) == 0) {
-            char path[128];
-            snprintf(path, sizeof(path), "%s/%s", CONFIG_BACKUP_DIR, entry->d_name);
-            struct stat st;
-            if (stat(path, &st) == 0) {
+            if (strncmp(entry->d_name, CONFIG_BACKUP_PREFIX, strlen(CONFIG_BACKUP_PREFIX)) == 0) {
+                char path[512];
+                snprintf(path, sizeof(path), "%s/%s", CONFIG_BACKUP_DIR, entry->d_name);
+                struct stat st;
+                if (stat(path, &st) == 0) {
                 cJSON *b = cJSON_CreateObject();
                 cJSON_AddStringToObject(b, "filename", entry->d_name);
                 cJSON_AddNumberToObject(b, "size", st.st_size);

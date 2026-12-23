@@ -119,7 +119,6 @@ esp_err_t nvs_delete_wiegand_card(uint16_t card_id);
 esp_err_t nvs_save_system_config(const system_config_t *config);
 esp_err_t nvs_load_system_config(system_config_t *config);
 
-uint16_t crc16_calculate(const uint8_t *data, size_t len);
 esp_err_t nvs_factory_reset(void);
 
 #ifdef __cplusplus

@@ -9,6 +9,8 @@
 #include "esp_log.h"
 #include "config_master.h"
 #include <string.h>
+#include "nvs.h"
+#include "cJSON.h"
 
 static const char *TAG = "zone_cfg";
 

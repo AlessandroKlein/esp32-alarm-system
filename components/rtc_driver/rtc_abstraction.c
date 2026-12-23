@@ -11,7 +11,9 @@
 #include "freertos/task.h"
 #include <string.h>
 #include <time.h>
+#include <sys/time.h>
 #include "config_master.h"
+#include "lwip/apps/sntp.h"
 static const char *TAG = "rtc_drv";
 
 static rtc_driver_t *s_current_driver = NULL;
@@ -53,7 +55,7 @@ extern esp_err_t rtc_ds3231_get_temp(float *temp);
 extern bool rtc_ds3231_is_running(void);
 extern bool rtc_ds3231_lost_power(void);
 
-esp_err_t rtc_init(void)
+esp_err_t rtc_driver_init(void)
 {
     ESP_LOGI(TAG, "Initializing RTC driver");
 
@@ -136,27 +138,27 @@ esp_err_t rtc_init(void)
     return ESP_OK;
 }
 
-esp_err_t rtc_get_time(struct tm *time)
+esp_err_t rtc_get_time(struct tm *time_out)
 {
     if (!s_initialized || !s_current_driver || !s_current_driver->get_time) {
         // Fallback to ESP32 internal RTC
         time_t now;
         time(&now);
-        localtime_r(&now, time);
+        localtime_r(&now, time_out);
         return ESP_OK;
     }
-    return s_current_driver->get_time(time);
+    return s_current_driver->get_time(time_out);
 }
 
-esp_err_t rtc_set_time(const struct tm *time)
+esp_err_t rtc_set_time(const struct tm *time_in)
 {
     if (!s_initialized || !s_current_driver || !s_current_driver->set_time) {
         // Fallback to ESP32 internal RTC
-        struct timeval tv = {.tv_sec = mktime((struct tm*)time)};
+        struct timeval tv = {.tv_sec = mktime((struct tm*)time_in)};
         settimeofday(&tv, NULL);
         return ESP_OK;
     }
-    return s_current_driver->set_time(time);
+    return s_current_driver->set_time(time_in);
 }
 
 esp_err_t rtc_get_temp(float *temp)
@@ -187,9 +189,9 @@ bool rtc_lost_power(void)
 // Get Unix timestamp from RTC
 uint32_t rtc_get_unix_time(void)
 {
-    struct tm time;
-    if (rtc_get_time(&time) == ESP_OK) {
-        return mktime(&time);
+    struct tm tm_time;
+    if (rtc_get_time(&tm_time) == ESP_OK) {
+        return mktime(&tm_time);
     }
     // Fallback to system time
     time_t now;
@@ -200,9 +202,9 @@ uint32_t rtc_get_unix_time(void)
 // Set Unix timestamp to RTC
 esp_err_t rtc_set_unix_time(uint32_t timestamp)
 {
-    struct tm time;
-    localtime_r((time_t*)&timestamp, &time);
-    return rtc_set_time(&time);
+    struct tm tm_time;
+    localtime_r((time_t*)&timestamp, &tm_time);
+    return rtc_set_time(&tm_time);
 }
 
 // Sync RTC from NTP
@@ -210,45 +212,41 @@ esp_err_t rtc_sync_ntp(void)
 {
     ESP_LOGI(TAG, "Syncing RTC from NTP");
     
-    // Initialize SNTP
-    esp_sntp_config_t config = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-    config.sync_cb = sntp_sync_callback;
-    config.smooth_sync = true;
-    
-    esp_err_t ret = esp_netif_sntp_init(&config);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "SNTP init failed: %s", esp_err_to_name(ret));
-        return ret;
-    }
+    // Initialize SNTP using lwip API
+    sntp_setoperatingmode(SNTP_OPMODE_POLL);
+    sntp_setservername(0, "pool.ntp.org");
+    sntp_init();
     
     // Wait for sync (max 10 seconds)
     for (int i = 0; i < 100; i++) {
         vTaskDelay(pdMS_TO_TICKS(100));
-        if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
+        // Check if time has been set (simple approach - check if year > 2020)
+        time_t now = 0;
+        time(&now);
+        struct tm timeinfo;
+        localtime_r(&now, &timeinfo);
+        if (timeinfo.tm_year > (2020 - 1900)) {
             break;
         }
     }
     
-    if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) {
-        time_t now;
-        time(&now);
-        struct tm time;
-        localtime_r(&now, &time);
-        
+    time_t now = 0;
+    time(&now);
+    struct tm timeinfo;
+    localtime_r(&now, &timeinfo);
+    
+    if (timeinfo.tm_year > (2020 - 1900)) {
         // Write to RTC
-        esp_err_t ret = rtc_set_time(&time);
+        esp_err_t ret = rtc_set_time(&timeinfo);
         if (ret == ESP_OK) {
             ESP_LOGI(TAG, "RTC synchronized from NTP: %04d-%02d-%02d %02d:%02d:%02d",
-                     time.tm_year + 1900, time.tm_mon + 1, time.tm_mday,
-                     time.tm_hour, time.tm_min, time.tm_sec);
+                     timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday,
+                     timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
         }
-        
-        esp_netif_sntp_deinit();
         return ret;
     }
     
     ESP_LOGW(TAG, "NTP sync timeout");
-    esp_netif_sntp_deinit();
     return ESP_ERR_TIMEOUT;
 }
 

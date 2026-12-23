@@ -7,6 +7,7 @@
 #include "log_buffer.h"
 #include "mqtt_ha.h"
 #include "esp_log.h"
+#include "esp_mac.h"
 #include "lwip/sockets.h"
 #include "lwip/netdb.h"
 #include "esp_http_client.h"
@@ -16,6 +17,7 @@
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #include <string.h>
+#include <inttypes.h>
 
 static const char *TAG = "log_fwd";
 
@@ -39,6 +41,15 @@ typedef struct {
     log_entry_t entry;
     uint8_t forward_mask; // bit 0=MQTT, 1=Syslog, 2=Webhook
 } forward_item_t;
+
+// Forward declarations
+static void log_forwarder_task(void *pvParameters);
+static void forward_to_mqtt(const log_entry_t *entry);
+static void forward_to_syslog(const log_entry_t *entry);
+static void send_webhook_batch(forward_item_t *batch, uint16_t count);
+static const char *event_type_to_string(event_type_t type);
+static const char *get_device_id(void);
+static const char *get_hostname(void);
 
 esp_err_t log_forwarder_init(void)
 {
@@ -179,7 +190,7 @@ static void forward_to_mqtt(const log_entry_t *entry)
     cJSON_Delete(json);
     
     if (str) {
-        esp_mqtt_client_publish(s_mqtt_client, topic, str, 0, 1, false);
+        mqtt_publish_log_entry(entry);
         free(str);
     }
 }
@@ -206,12 +217,13 @@ static void forward_to_syslog(const log_entry_t *entry)
     const char *event_type_str = event_type_to_string(entry->type);
     
     int pri = 13 * 8 + 6; // facility=13 (local0), severity=6 (informational)
+    const char *hostname = get_hostname();
     snprintf(msg, sizeof(msg),
-        "<%d>1 %lld %s alarm-system %lu - - "
-        "type=%s zone=%d user=%d data=%d value=%d",
+        "<%d>1 %" PRIu32 " %s alarm-system %" PRIu16 " - - "
+        "type=%s zone=%" PRIu8 " user=%" PRIu8 " data=%" PRIu32 " value=%" PRId32,
         pri,
-        (long long)entry->timestamp,
-        get_hostname(),
+        entry->timestamp,
+        hostname,
         entry->event_counter,
         event_type_str,
         entry->zone_id,

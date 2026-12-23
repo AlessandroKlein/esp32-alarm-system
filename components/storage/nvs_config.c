@@ -5,6 +5,7 @@
 
 #include "nvs_config.h"
 #include "alarm_types.h"
+#include "alarm_state_machine.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
 #include "nvs.h"
@@ -435,19 +436,6 @@ esp_err_t nvs_load_system_config(system_config_t *config)
     ret = nvs_get_blob(handle, NVS_KEY_CONFIG, config, &required_size);
     nvs_close(handle);
     return ret;
-}
-
-// CRC16 for validation
-uint16_t crc16_calculate(const uint8_t *data, size_t len)
-{
-    uint16_t crc = 0xFFFF;
-    for (size_t i = 0; i < len; i++) {
-        crc ^= data[i];
-        for (int j = 0; j < 8; j++) {
-            crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1;
-        }
-    }
-    return crc;
 }
 
 // Factory reset - erase all alarm NVS data

@@ -5,10 +5,13 @@
 
 #include "credential_security.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/sha256.h"
 #include "mbedtls/md.h"
+#include "mbedtls/base64.h"
 #include <string.h>
+#include "rtc_abstraction.h"
 
 static const char *TAG = "cred_sec";
 
@@ -23,7 +26,7 @@ esp_err_t credential_hash_pin(const char *pin, const uint8_t *salt, size_t salt_
         return ESP_ERR_INVALID_ARG;
     }
     
-    int ret = mbedtls_pkcs5_pbkdf2_hmac(
+    int ret = mbedtls_pkcs5_pbkdf2_hmac_ext(
         MBEDTLS_MD_SHA256,
         (const unsigned char*)pin, strlen(pin),
         salt, salt_len,

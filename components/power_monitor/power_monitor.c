@@ -56,7 +56,7 @@ esp_err_t power_monitor_init(void)
     // If mains detect GPIO is configured, use it instead of ADC
     if (CONFIG_ALARM_POWER_MAINS_GPIO >= 0) {
         gpio_config_t io_conf = {
-            .pin_bit_mask = (1ULL << CONFIG_ALARM_POWER_MAINS_GPIO),
+            .pin_bit_mask = (1ULL << (uint32_t)CONFIG_ALARM_POWER_MAINS_GPIO),
             .mode = GPIO_MODE_INPUT,
             .pull_up_en = GPIO_PULLUP_ENABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -71,6 +71,8 @@ esp_err_t power_monitor_init(void)
     ESP_LOGI(TAG, "Power monitor initialized");
     return ESP_OK;
 }
+
+static void IRAM_ATTR power_mains_isr(void *arg);
 
 static void IRAM_ATTR power_mains_isr(void *arg)
 {

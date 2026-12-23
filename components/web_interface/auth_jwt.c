@@ -8,6 +8,7 @@
 #include "mbedtls/base64.h"
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
+#include "cJSON.h"
 #include <string.h>
 #include <time.h>
 #include "config_master.h"

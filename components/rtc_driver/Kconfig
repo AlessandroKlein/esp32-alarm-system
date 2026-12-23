@@ -16,6 +16,27 @@ config ALARM_RTC_SPI_CS_GPIO
     help
         Chip select for SPI RTC.
 
+config ALARM_RTC_SPI_CLK_GPIO
+    int "RTC SPI CLK GPIO (for DS1302/DS3234)"
+    default 18
+    range 0 48
+    help
+        SPI clock GPIO for SPI-based RTCs.
+
+config ALARM_RTC_SPI_MOSI_GPIO
+    int "RTC SPI MOSI GPIO (for DS1302/DS3234)"
+    default 23
+    range 0 48
+    help
+        SPI MOSI GPIO for SPI-based RTCs.
+
+config ALARM_RTC_SPI_MISO_GPIO
+    int "RTC SPI MISO GPIO (for DS3234)"
+    default 19
+    range 0 48
+    help
+        SPI MISO GPIO for SPI-based RTCs (DS3234 only, DS1302 uses shared IO).
+
 config ALARM_RTC_I2C_PORT
     int "RTC I2C Port (for DS3231)"
     default 0

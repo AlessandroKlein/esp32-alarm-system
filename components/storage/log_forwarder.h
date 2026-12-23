@@ -5,6 +5,7 @@
 #pragma once
 
 #include "esp_err.h"
+#include "alarm_types.h"
 
 #ifdef __cplusplus
 extern "C" {

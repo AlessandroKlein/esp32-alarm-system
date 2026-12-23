@@ -23,7 +23,7 @@ typedef struct {
     bool (*lost_power)(void);
 } rtc_driver_t;
 
-esp_err_t rtc_init(void);
+esp_err_t rtc_driver_init(void);
 esp_err_t rtc_get_time(struct tm *time);
 esp_err_t rtc_set_time(const struct tm *time);
 esp_err_t rtc_get_temp(float *temp);

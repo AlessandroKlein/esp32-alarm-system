@@ -5,6 +5,7 @@
 
 #include "eol_adc.h"
 #include "expansor_spi.h"
+#include "zone_manager.h"
 #include "esp_log.h"
 #include "esp_adc_cal.h"
 #include "driver/adc.h"

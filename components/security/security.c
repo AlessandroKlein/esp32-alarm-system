@@ -15,6 +15,7 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include <string.h>
+#include <time.h>
 
 static const char *TAG = "security";
 
@@ -35,7 +36,7 @@ esp_err_t tamper_switch_init(void)
 
     if (CONFIG_ALARM_TAMPER_CABINET_GPIO >= 0) {
         gpio_config_t io_conf = {
-            .pin_bit_mask = (1ULL << CONFIG_ALARM_TAMPER_CABINET_GPIO),
+            .pin_bit_mask = (1ULL << (uint32_t)CONFIG_ALARM_TAMPER_CABINET_GPIO),
             .mode = GPIO_MODE_INPUT,
             .pull_up_en = GPIO_PULLUP_ENABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -47,7 +48,7 @@ esp_err_t tamper_switch_init(void)
 
     if (CONFIG_ALARM_TAMPER_WALL_GPIO >= 0) {
         gpio_config_t io_conf = {
-            .pin_bit_mask = (1ULL << CONFIG_ALARM_TAMPER_WALL_GPIO),
+            .pin_bit_mask = (1ULL << (uint32_t)CONFIG_ALARM_TAMPER_WALL_GPIO),
             .mode = GPIO_MODE_INPUT,
             .pull_up_en = GPIO_PULLUP_ENABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -349,6 +350,18 @@ esp_err_t cellular_process_incoming(void)
 
 #define DS3231_I2C_ADDR     0x68
 #define DS3231_I2C_PORT     I2C_NUM_0
+
+// DS3231 registers
+#define DS3231_REG_SECONDS    0x00
+#define DS3231_REG_MINUTES    0x01
+#define DS3231_REG_HOURS      0x02
+#define DS3231_REG_DAY        0x03
+#define DS3231_REG_DATE       0x04
+#define DS3231_REG_MONTH      0x05
+#define DS3231_REG_YEAR       0x06
+#define DS3231_REG_TEMP_MSB   0x11
+#define DS3231_REG_TEMP_LSB   0x12
+#define DS3231_REG_CONTROL    0x0E
 
 static bool s_rtc_battery_initialized = false;
 

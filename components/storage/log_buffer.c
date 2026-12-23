@@ -1,11 +1,11 @@
 /*
  * ESP32 Alarm System - Circular Log Buffer
- * LittleFS-based event logging with RAM index
+ * SPIFFS-based event logging with RAM index
  */
 
 #include "log_buffer.h"
 #include "esp_log.h"
-#include "esp_littlefs.h"
+#include "esp_spiffs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -15,6 +15,15 @@
 #include <dirent.h>
 
 static const char *TAG = "log_buf";
+
+// Forward declarations
+static void log_buffer_load_index(void);
+static void log_buffer_save_index(void);
+static void log_buffer_find_current_block(void);
+static void log_buffer_create_new_block(void);
+static void log_buffer_rotate_if_needed(void);
+static void log_buffer_remove_block_from_index(uint32_t block_num);
+static void log_buffer_finalize_current_block(void);
 
 // Log configuration
 #define LOG_BASE_PATH "/littlefs/logs"
@@ -79,16 +88,16 @@ esp_err_t log_buffer_init(void)
         return ESP_ERR_NO_MEM;
     }
 
-    // Mount LittleFS if not already mounted
-    esp_vfs_littlefs_conf_t conf = {
+    // Mount SPIFFS if not already mounted
+    esp_vfs_spiffs_conf_t conf = {
         .base_path = "/littlefs",
         .partition_label = "littlefs",
+        .max_files = 10,
         .format_if_mount_failed = true,
-        .dont_mount = false,
     };
-    esp_err_t ret = esp_vfs_littlefs_register(&conf);
+    esp_err_t ret = esp_vfs_spiffs_register(&conf);
     if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
-        ESP_LOGE(TAG, "Failed to mount LittleFS: %s", esp_err_to_name(ret));
+        ESP_LOGE(TAG, "Failed to mount SPIFFS: %s", esp_err_to_name(ret));
         return ret;
     }
 
@@ -250,7 +259,7 @@ static void log_buffer_rotate_if_needed(void)
 {
     // Max blocks = CONFIG_ALARM_LOG_SIZE_KB * 1024 / CONFIG_ALARM_LOG_BLOCK_SIZE
     uint16_t max_blocks = (CONFIG_ALARM_LOG_SIZE_KB * 1024) / CONFIG_ALARM_LOG_BLOCK_SIZE;
-    if (max_block < 1) max_blocks = 1;
+    if (max_blocks < 1) max_blocks = 1;
 
     // Count existing blocks
     DIR *dir = opendir(LOG_BASE_PATH);
@@ -579,7 +588,7 @@ esp_err_t log_buffer_get_stats(log_stats_t *stats)
         while ((entry = readdir(dir)) != NULL) {
             if (strncmp(entry->d_name, LOG_BLOCK_PREFIX, strlen(LOG_BLOCK_PREFIX)) == 0) {
                 blocks++;
-                char path[128];
+                char path[512];
                 snprintf(path, sizeof(path), "%s/%s", LOG_BASE_PATH, entry->d_name);
                 struct stat st;
                 if (stat(path, &st) == 0) total_bytes += st.st_size;

@@ -7,8 +7,10 @@
 #include "alarm_state_machine.h"
 #include "zone_manager.h"
 #include "log_buffer.h"
+#include "nvs_config.h"
 #include "esp_log.h"
 #include "esp_event.h"
+#include "esp_mac.h"
 #include "mqtt_client.h"
 #include "cJSON.h"
 #include "config_master.h"
@@ -19,6 +21,13 @@ static const char *TAG = "mqtt_ha";
 static esp_mqtt_client_handle_t s_mqtt_client = NULL;
 static bool s_connected = false;
 static bool s_ha_discovery_sent = false;
+
+// Forward declarations
+static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data);
+static void mqtt_publish_availability_impl(bool online);
+static void mqtt_publish_state_impl(void);
+static void handle_mqtt_command(const char *topic, int topic_len, const char *data, int data_len);
+static const char *get_device_id(void);
 
 esp_err_t mqtt_ha_init(void)
 {
@@ -99,10 +108,10 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
             }
             
             // Publish availability
-            mqtt_publish_availability(true);
+            mqtt_publish_availability_impl(true);
             
             // Publish current state
-            mqtt_publish_state();
+            mqtt_publish_state_impl();
             break;
             
         case MQTT_EVENT_DISCONNECTED:
@@ -180,7 +189,7 @@ void mqtt_ha_process(void)
     }
 }
 
-static void mqtt_publish_availability(bool online)
+static void mqtt_publish_availability_impl(bool online)
 {
     char topic[128];
     snprintf(topic, sizeof(topic), "alarm/%s/availability", get_device_id());
@@ -189,7 +198,7 @@ static void mqtt_publish_availability(bool online)
                            0, CONFIG_ALARM_MQTT_QOS, CONFIG_ALARM_MQTT_RETAIN);
 }
 
-static void mqtt_publish_state(void)
+static void mqtt_publish_state_impl(void)
 {
     if (!s_connected) return;
     
@@ -337,7 +346,7 @@ static const char *get_device_id(void)
 esp_err_t mqtt_ha_deinit(void)
 {
     if (s_mqtt_client) {
-        mqtt_publish_availability(false);
+        mqtt_publish_availability_impl(false);
         vTaskDelay(pdMS_TO_TICKS(100));
         esp_mqtt_client_stop(s_mqtt_client);
         esp_mqtt_client_destroy(s_mqtt_client);
@@ -346,6 +355,31 @@ esp_err_t mqtt_ha_deinit(void)
     s_connected = false;
     s_ha_discovery_sent = false;
     return ESP_OK;
+}
+
+void mqtt_publish_log_entry(const log_entry_t *entry)
+{
+    if (!s_connected || !entry) return;
+    
+    char topic[128];
+    snprintf(topic, sizeof(topic), "alarm/%s/events", get_device_id());
+    
+    cJSON *json = cJSON_CreateObject();
+    cJSON_AddNumberToObject(json, "timestamp", entry->timestamp);
+    cJSON_AddNumberToObject(json, "counter", entry->event_counter);
+    cJSON_AddNumberToObject(json, "type", entry->type);
+    cJSON_AddNumberToObject(json, "zone", entry->zone_id);
+    cJSON_AddNumberToObject(json, "user", entry->user_id);
+    cJSON_AddNumberToObject(json, "data", entry->data);
+    cJSON_AddNumberToObject(json, "value", entry->value);
+    
+    char *str = cJSON_PrintUnformatted(json);
+    cJSON_Delete(json);
+    
+    if (str) {
+        esp_mqtt_client_publish(s_mqtt_client, topic, str, 0, 1, false);
+        free(str);
+    }
 }
 
 bool mqtt_is_connected(void)
