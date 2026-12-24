@@ -33,6 +33,11 @@ esp_err_t eth_deinit(void);
 bool eth_is_initialized(void);
 
 /**
+ * @brief Indica si Ethernet tiene enlace activo (link up).
+ */
+bool eth_is_connected(void);
+
+/**
  * @brief Obtiene el nombre del chip Ethernet activo (para logs/UI).
  */
 const char *eth_get_chip_name(void);

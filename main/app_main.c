@@ -35,6 +35,11 @@
 #include "mqtt_ha.h"
 #include "config_manager.h"
 #include "config_master.h"
+#include "esp_wifi.h"
+#include "esp_event.h"
+#include "esp_netif.h"
+#include "nvs_config.h"
+#include "web_config.h"
 
 static const char *TAG = "app_main";
 
@@ -65,6 +70,13 @@ void core0_network_task(void *pvParameters);
 void core0_web_server_task(void *pvParameters);
 void core0_storage_task(void *pvParameters);
 void core0_rtc_sync_task(void *pvParameters);
+static bool s_eth_connected;
+static bool s_wifi_connected;
+static bool s_ap_mode;
+static esp_netif_t *s_wifi_netif;
+static bool wifi_stack_init;
+static esp_err_t wifi_sta_connect_from_nvs(void);
+static void network_priority_loop(void);
 
 void app_main(void)
 {
@@ -453,12 +465,165 @@ void core1_watchdog_task(void *pvParameters)
     }
 }
 
+/* ------------------------------------------------------------------------
+ * WiFi STA connection helper
+ * Lee credenciales guardadas en NVS (configuradas desde la web en modo AP)
+ * ------------------------------------------------------------------------ */
+#if CONFIG_ALARM_HAS_WIFI
+static esp_err_t wifi_sta_connect_from_nvs(void)
+{
+    /* Intenta leer credenciales WiFi desde NVS (guardadas vía web config) */
+    system_config_t sys_cfg;
+    esp_err_t ret = nvs_load_system_config(&sys_cfg);
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "No hay configuración WiFi guardada en NVS");
+        return ret;
+    }
+
+    /* Si no hay SSID configurado, no conectar */
+    if (sys_cfg.wifi_ssid[0] == '\0') {
+        ESP_LOGW(TAG, "SSID WiFi no configurado");
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    ESP_LOGI(TAG, "Conectando WiFi STA a SSID: %s", sys_cfg.wifi_ssid);
+
+    wifi_config_t wifi_cfg = {0};
+    strncpy((char *)wifi_cfg.sta.ssid, sys_cfg.wifi_ssid, sizeof(wifi_cfg.sta.ssid) - 1);
+    strncpy((char *)wifi_cfg.sta.password, sys_cfg.wifi_password, sizeof(wifi_cfg.sta.password) - 1);
+    wifi_cfg.sta.threshold.authmode = WIFI_AUTH_WPA_WPA2_PSK;
+    wifi_cfg.sta.pmf_cfg.capable = true;
+    wifi_cfg.sta.pmf_cfg.required = false;
+
+    esp_netif_t *sta_netif = esp_netif_create_default_wifi_sta();
+    if (!sta_netif) {
+        ESP_LOGE(TAG, "No se pudo crear netif WiFi STA");
+        return ESP_FAIL;
+    }
+    s_wifi_netif = sta_netif;
+
+    ret = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_set_mode(STA) falló: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    ret = esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_set_config(STA) falló: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    ret = esp_wifi_start();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_start() falló: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    ret = esp_wifi_connect();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "esp_wifi_connect() falló: %s", esp_err_to_name(ret));
+        return ret;
+    }
+
+    return ESP_OK;
+}
+#endif /* CONFIG_ALARM_HAS_WIFI */
+
+/* ------------------------------------------------------------------------
+ * Network priority logic: Ethernet primero, WiFi de respaldo
+ * ------------------------------------------------------------------------ */
+static void network_priority_loop(void)
+{
+    const TickType_t period = pdMS_TO_TICKS(2000);
+    TickType_t last_wake = xTaskGetTickCount();
+
+    while (1) {
+        // --- Botón de modo AP (GPIO con pull-up, activo en bajo) ---
+        gpio_set_direction((gpio_num_t)ALARM_PIN_AP_BUTTON, GPIO_MODE_INPUT);
+        gpio_set_pull_mode((gpio_num_t)ALARM_PIN_AP_BUTTON, GPIO_PULLUP_ONLY);
+        bool button_pressed = (gpio_get_level((gpio_num_t)ALARM_PIN_AP_BUTTON) == 0);
+
+        if (button_pressed && !s_ap_mode) {
+            ESP_LOGI(TAG, "Botón AP presionado: entrando en modo AP (desconectado de red)");
+            s_ap_mode = true;
+
+#if CONFIG_ALARM_HAS_WIFI
+            esp_wifi_disconnect();
+            esp_wifi_stop();
+            s_wifi_connected = false;
+#endif
+#if CONFIG_ALARM_HAS_ETHERNET
+            eth_deinit();
+            s_eth_connected = false;
+#endif
+            /* Iniciar AP para configuración local */
+            esp_err_t ret = web_config_start_ap(
+                CONFIG_ALARM_WEB_AP_SSID,
+                CONFIG_ALARM_WEB_AP_PASSWORD,
+                CONFIG_ALARM_WEB_AP_CHANNEL);
+            if (ret == ESP_OK) {
+                ESP_LOGI(TAG, "Modo AP iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
+            } else {
+                ESP_LOGE(TAG, "Error iniciando AP: %s", esp_err_to_name(ret));
+                s_ap_mode = false;
+            }
+        }
+
+        if (!s_ap_mode) {
+            // --- Prioridad 1: Ethernet (si hay cable conectado con red) ---
+#if CONFIG_ALARM_HAS_ETHERNET
+            if (!s_eth_connected && eth_is_initialized() && eth_is_connected()) {
+                s_eth_connected = true;
+                ESP_LOGI(TAG, "Ethernet conectado con enlace activo");
+            }
+            if (s_eth_connected && (!eth_is_initialized() || !eth_is_connected())) {
+                s_eth_connected = false;
+                ESP_LOGW(TAG, "Ethernet perdió el enlace, probando WiFi...");
+            }
+#endif
+
+            // --- Prioridad 2: WiFi STA (solo si Ethernet no está disponible) ---
+#if CONFIG_ALARM_HAS_WIFI
+            if (!s_eth_connected && !s_wifi_connected) {
+                if (!wifi_stack_init) {
+                    esp_netif_init();
+                    esp_event_loop_create_default();
+                    wifi_init_config_t wifi_init_cfg = WIFI_INIT_CONFIG_DEFAULT();
+                    esp_wifi_init(&wifi_init_cfg);
+                    wifi_stack_init = true;
+                    ESP_LOGI(TAG, "WiFi stack initialized");
+                }
+                esp_err_t ret = wifi_sta_connect_from_nvs();
+                if (ret == ESP_OK) {
+                    s_wifi_connected = true;
+                    ESP_LOGI(TAG, "WiFi STA conectado");
+                } else {
+                    s_wifi_connected = false;
+                }
+            }
+            if (s_wifi_connected) {
+                /* Verificar que WiFi sigue conectado */
+                wifi_ap_record_t ap_info;
+                if (esp_wifi_sta_get_ap_info(&ap_info) != ESP_OK) {
+                    s_wifi_connected = false;
+                    ESP_LOGW(TAG, "WiFi STA desconectado, reintentando...");
+                }
+            }
+#endif
+        }
+
+        // Procesar MQTT (usa la interfaz activa: Ethernet o WiFi)
+        mqtt_ha_process();
+
+        esp_task_wdt_reset();
+        vTaskDelayUntil(&last_wake, period);
+    }
+}
+
 // Core 0: Network Task (Ethernet, WiFi, MQTT, NTP)
 void core0_network_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "Network task started on Core %d", xPortGetCoreID());
-    
-    // Initialize Ethernet
+
+    // Initialize Ethernet (si está habilitado)
 #if CONFIG_ALARM_HAS_ETHERNET
     ESP_ERROR_CHECK(eth_init());
     if (eth_is_initialized()) {
@@ -468,31 +633,10 @@ void core0_network_task(void *pvParameters)
     }
 #endif
 
-    // Initialize WiFi (if enabled)
-#if CONFIG_ALARM_HAS_WIFI
-    // WiFi init would go here
-    ESP_LOGI(TAG, "WiFi initialized");
-#endif
-
     // Initialize MQTT
     ESP_ERROR_CHECK(mqtt_ha_init());
 
-    // Initialize NTP
-    // ntp_init();
-
-    TickType_t last_wake = xTaskGetTickCount();
-    const TickType_t period = pdMS_TO_TICKS(1000);
-
-    while (1) {
-        // Process MQTT
-        mqtt_ha_process();
-
-        // Check network connectivity
-        // Handle reconnections
-
-        esp_task_wdt_reset();
-        vTaskDelayUntil(&last_wake, period);
-    }
+    network_priority_loop();
 }
 
 // Core 0: Web Server Task

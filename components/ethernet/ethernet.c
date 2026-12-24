@@ -342,6 +342,18 @@ bool eth_is_initialized(void)
     return s_initialized;
 }
 
+bool eth_is_connected(void)
+{
+    if (!s_initialized || !s_eth_netif) {
+        return false;
+    }
+    esp_netif_ip_info_t ip_info;
+    if (esp_netif_get_ip_info(s_eth_netif, &ip_info) != ESP_OK) {
+        return false;
+    }
+    return ip_info.ip.addr != 0;
+}
+
 const char *eth_get_chip_name(void)
 {
     return s_chip_name;

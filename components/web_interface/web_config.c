@@ -9,6 +9,7 @@
 #include "zone_manager.h"
 #include "credential_security.h"
 #include "nvs_config.h"
+#include "alarm_state_machine.h"
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "esp_wifi.h"
@@ -129,6 +130,65 @@ static esp_err_t api_config_get_wifi(httpd_req_t *req)
     return ESP_OK;
 }
 
+/* POST /api/config/wifi/ap - Guardar credenciales del punto de acceso */
+static esp_err_t api_config_post_wifi_ap(httpd_req_t *req)
+{
+    uint8_t user_id, permissions;
+    if (!auth_jwt_verify_from_req(req, &user_id, &permissions)) {
+        return httpd_resp_send_err(req, HTTPD_401_UNAUTHORIZED, "Unauthorized");
+    }
+    if (!(permissions & (1 << 4))) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Forbidden");
+    }
+
+    char buf[128];
+    int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
+    if (ret <= 0) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No data");
+    }
+    buf[ret] = '\0';
+
+    cJSON *json = cJSON_Parse(buf);
+    if (!json) {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid JSON");
+    }
+
+    cJSON *ssid = cJSON_GetObjectItem(json, "ssid");
+    cJSON *pass = cJSON_GetObjectItem(json, "password");
+
+    system_config_t sys_cfg = {0};
+    if (nvs_load_system_config(&sys_cfg) != ESP_OK) {
+        sys_cfg.magic = SYSTEM_CONFIG_MAGIC;
+        sys_cfg.version = SYSTEM_CONFIG_VERSION;
+    }
+
+    if (ssid && cJSON_IsString(ssid)) {
+        strncpy(sys_cfg.wifi_ssid, ssid->valuestring, sizeof(sys_cfg.wifi_ssid) - 1);
+    }
+    if (pass && cJSON_IsString(pass)) {
+        strncpy(sys_cfg.wifi_password, pass->valuestring, sizeof(sys_cfg.wifi_password) - 1);
+    }
+
+    sys_cfg.crc16 = crc16_calculate((uint8_t *)&sys_cfg, sizeof(sys_cfg) - 2);
+    esp_err_t err = nvs_save_system_config(&sys_cfg);
+    cJSON_Delete(json);
+
+    if (err != ESP_OK) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Save failed");
+    }
+
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_send(req, "{\"ok\":true}", 11);
+    return ESP_OK;
+}
+
+/* POST /api/config/wifi/sta - Guardar credenciales WiFi cliente (STA) */
+static esp_err_t api_config_post_wifi_sta(httpd_req_t *req)
+{
+    /* Misma lógica que AP: guarda SSID/password en NVS para reconexión automática */
+    return api_config_post_wifi_ap(req);
+}
+
 /* GET /api/config/access */
 static esp_err_t api_config_get_access(httpd_req_t *req)
 {
@@ -185,6 +245,8 @@ esp_err_t web_config_init(void)
         {.uri = "/config/wifi", .method = HTTP_GET, .handler = api_serve_wifi_config, .user_ctx = NULL},
         {.uri = "/api/config/zones", .method = HTTP_GET, .handler = api_config_get_zones, .user_ctx = NULL},
         {.uri = "/api/config/wifi", .method = HTTP_GET, .handler = api_config_get_wifi, .user_ctx = NULL},
+        {.uri = "/api/config/wifi/ap", .method = HTTP_POST, .handler = api_config_post_wifi_ap, .user_ctx = NULL},
+        {.uri = "/api/config/wifi/sta", .method = HTTP_POST, .handler = api_config_post_wifi_sta, .user_ctx = NULL},
         {.uri = "/api/config/access", .method = HTTP_GET, .handler = api_config_get_access, .user_ctx = NULL},
     };
 

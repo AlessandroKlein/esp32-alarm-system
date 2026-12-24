@@ -81,6 +81,8 @@ typedef struct {
     char mqtt_username[64];
     char mqtt_password[64];
     char ntp_server[64];
+    char wifi_ssid[32];
+    char wifi_password[64];
     int8_t timezone_offset; // Hours from UTC
     bool dst_enabled;
     uint8_t rtc_type;

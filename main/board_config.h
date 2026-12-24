@@ -265,6 +265,12 @@ extern "C" {
     #endif
 #endif
 
+// AP mode button (manual trigger for AP configuration mode)
+// GPIO con pull-up, presionar para entrar en modo AP (alarma desconectada de red)
+#ifndef ALARM_PIN_AP_BUTTON
+    #define ALARM_PIN_AP_BUTTON   0  // GPIO0 (boot button on most dev kits)
+#endif
+
 // =============================================================================
 // Board Variant Definitions (for custom PCBs)
 // =============================================================================
