@@ -213,7 +213,8 @@ extern "C" {
 #endif
 #endif
 
-// Ethernet (LAN8720 RMII)
+// Ethernet (Native EMAC RMII - ESP32, H2, H4, P4 only)
+// Native EMAC pins are consistent across targets with EMAC
 #if CONFIG_ALARM_HAS_ETHERNET
     #ifndef ALARM_PIN_ETH_MDC
         #define ALARM_PIN_ETH_MDC     23
@@ -226,6 +227,41 @@ extern "C" {
     #endif
     #ifndef ALARM_PIN_ETH_PHY_ADDR
         #define ALARM_PIN_ETH_PHY_ADDR   0
+    #endif
+    #ifndef ALARM_PIN_ETH_CLK
+        #define ALARM_PIN_ETH_CLK     0
+    #endif
+    #ifndef ALARM_PIN_ETH_CRS_DV
+        #define ALARM_PIN_ETH_CRS_DV  25
+    #endif
+    #ifndef ALARM_PIN_ETH_RXD0
+        #define ALARM_PIN_ETH_RXD0    26
+    #endif
+    #ifndef ALARM_PIN_ETH_RXD1
+        #define ALARM_PIN_ETH_RXD1    27
+    #endif
+    #ifndef ALARM_PIN_ETH_TX_EN
+        #define ALARM_PIN_ETH_TX_EN   22
+    #endif
+    #ifndef ALARM_PIN_ETH_TXD0
+        #define ALARM_PIN_ETH_TXD0    19
+    #endif
+    #ifndef ALARM_PIN_ETH_TXD1
+        #define ALARM_PIN_ETH_TXD1    21
+    #endif
+#endif
+
+// Ethernet SPI pins (W5500, ENC28J60, DM9051, CH390, KSZ8851SNL)
+// Works on ALL targets including S2/S3/C3/C6 (no native EMAC)
+#if CONFIG_ALARM_HAS_ETHERNET
+    #ifndef ALARM_PIN_ETH_SPI_CS
+        #define ALARM_PIN_ETH_SPI_CS   5
+    #endif
+    #ifndef ALARM_PIN_ETH_SPI_INT
+        #define ALARM_PIN_ETH_SPI_INT   4
+    #endif
+    #ifndef ALARM_PIN_ETH_SPI_RESET
+        #define ALARM_PIN_ETH_SPI_RESET  -1
     #endif
 #endif
 

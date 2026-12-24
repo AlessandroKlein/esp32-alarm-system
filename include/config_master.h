@@ -33,7 +33,7 @@ extern "C" {
 #define ALARM_USE_WIFI 1
 #endif
 #ifndef ALARM_USE_ETHERNET
-#define ALARM_USE_ETHERNET 1
+#define ALARM_USE_ETHERNET 0
 #endif
 #ifndef ALARM_USE_CAN
 #define ALARM_USE_CAN 1
@@ -378,23 +378,6 @@ extern "C" {
 #error "Solo un chip Ethernet puede estar activo a la vez (ALARM_USE_ETH_*)."
 #endif
 
-/* Si Ethernet está habilitado pero ningún chip seleccionado:
-   - Para ESP32S3/S2/C3/C6: usar W5500 (SPI) ya que no tienen MAC nativa
-   - Para ESP32/H2/H4/P4: usar LAN8720 (MAC nativa) */
-#if ALARM_USE_ETHERNET && !(ALARM_USE_ETH_LAN8720 || ALARM_USE_ETH_RTL8201 || \
-                            ALARM_USE_ETH_DP83848 || ALARM_USE_ETH_KSZ8041 || \
-                            ALARM_USE_ETH_KSZ8081 || ALARM_USE_ETH_LAN8670 || \
-                            ALARM_USE_ETH_IP101 || ALARM_USE_ETH_W5500 || \
-                            ALARM_USE_ETH_ENC28J60 || ALARM_USE_ETH_DM9051 || \
-                            ALARM_USE_ETH_CH390 || ALARM_USE_ETH_KSZ8851SNL)
-#if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6
-#undef ALARM_USE_ETH_W5500
-#define ALARM_USE_ETH_W5500 1
-#else
-#undef ALARM_USE_ETH_LAN8720
-#define ALARM_USE_ETH_LAN8720 1
-#endif
-#endif
 #ifndef ALARM_USE_AUTO_REARM
 #define ALARM_USE_AUTO_REARM 1
 #endif

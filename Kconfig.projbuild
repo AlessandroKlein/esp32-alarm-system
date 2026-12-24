@@ -102,6 +102,44 @@ config ALARM_ETH_PHY_RESET
 
 endif # ALARM_ETH_MAC_NATIVE
 
+# Ethernet SPI pins (W5500, ENC28J60, DM9051, CH390, KSZ8851SNL)
+# Works on ALL targets including S2/S3/C3/C6 (no native EMAC)
+if ALARM_ETH_SPI
+
+config ALARM_ETH_SPI_CS
+    int "ETH SPI CS GPIO"
+    range 0 48
+    default 5
+    depends on ALARM_ETH_SPI
+    help
+        GPIO for Ethernet SPI chip select.
+
+config ALARM_ETH_SPI_INT
+    int "ETH SPI INT GPIO"
+    range 0 48
+    default 4
+    depends on ALARM_ETH_SPI
+    help
+        GPIO for Ethernet SPI interrupt.
+
+config ALARM_ETH_SPI_RESET
+    int "ETH SPI Reset GPIO"
+    range -1 48
+    default -1
+    depends on ALARM_ETH_SPI
+    help
+        GPIO for Ethernet SPI reset (-1 = not used).
+
+config ALARM_ETH_SPI_HOST
+    int "ETH SPI Host"
+    range 2 3
+    default 2
+    depends on ALARM_ETH_SPI
+    help
+        SPI peripheral for Ethernet (2 = SPI2/VSPI, 3 = SPI3/HSPI).
+
+endif # ALARM_ETH_SPI
+
 config ALARM_HAS_CAN
     bool "Enable CAN Bus Support"
     default y if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C6 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4 || CONFIG_IDF_TARGET_ESP32P4
