@@ -1,0 +1,58 @@
+/*
+ * alarm_stubs.c - Weak symbol stubs for components disabled via #ifdef
+ *
+ * This file provides weak (overridable) implementations of functions from
+ * components that may be disabled at build time via CONFIG_ALARM_HAS_* flags.
+ * The source code in other components remains untouched - it uses #ifdef
+ * to conditionally call these functions. When a component is disabled,
+ * the linker resolves to these weak stubs instead of the real implementation.
+ *
+ * Code in other components is NOT modified - only the build configuration
+ * and this stubs file are added.
+ */
+
+#include "alarm_state_machine.h"
+#include "nvs_config.h"
+#include "zone_manager.h"
+#include "rtc_abstraction.h"
+#include "power_monitor.h"
+#include "esp_err.h"
+
+/* --- alarm_state_machine stubs --- */
+__attribute__((weak)) esp_err_t alarm_state_machine_init(void) { return ESP_OK; }
+__attribute__((weak)) esp_err_t alarm_state_machine_tick(void) { return ESP_OK; }
+__attribute__((weak)) esp_err_t alarm_state_machine_handle_event(const alarm_event_t *evt) { (void)evt; return ESP_OK; }
+__attribute__((weak)) esp_err_t alarm_state_machine_handle_config_change(const void *change) { (void)change; return ESP_OK; }
+
+/* --- NVS alarm state stubs --- */
+__attribute__((weak)) esp_err_t nvs_save_alarm_state_persist(const alarm_state_persist_t *state) { (void)state; return ESP_OK; }
+__attribute__((weak)) esp_err_t nvs_load_alarm_state_persist(alarm_state_persist_t *state) { (void)state; return ESP_ERR_NOT_FOUND; }
+__attribute__((weak)) esp_err_t nvs_save_alarm_state_simple(alarm_state_t state) { (void)state; return ESP_OK; }
+__attribute__((weak)) esp_err_t nvs_load_alarm_state(alarm_state_t *state) { (void)state; return ESP_ERR_NOT_FOUND; }
+
+/* --- zone_manager stubs --- */
+__attribute__((weak)) esp_err_t zone_manager_init(void) { return ESP_OK; }
+__attribute__((weak)) int zone_manager_get_enabled_count(void) { return 0; }
+__attribute__((weak)) esp_err_t zone_manager_get_all_configs(zone_config_t *configs, int max) { (void)configs; (void)max; return ESP_OK; }
+__attribute__((weak)) esp_err_t zone_manager_get_all_states(zone_state_t *states, int max) { (void)states; (void)max; return ESP_OK; }
+__attribute__((weak)) esp_err_t zone_manager_get_config(uint8_t id, zone_config_t *cfg) { (void)id; (void)cfg; return ESP_ERR_NOT_FOUND; }
+
+/* --- rtc_driver stubs --- */
+__attribute__((weak)) esp_err_t rtc_driver_init(void) { return ESP_OK; }
+__attribute__((weak)) uint32_t rtc_get_unix_time(void) { return 0; }
+__attribute__((weak)) esp_err_t rtc_sync_ntp(void) { return ESP_OK; }
+
+/* --- power_monitor stubs --- */
+__attribute__((weak)) esp_err_t power_monitor_init(void) { return ESP_OK; }
+
+/* --- log_buffer stubs --- */
+__attribute__((weak)) void log_buffer_write_entry(const alarm_event_t *event) { (void)event; }
+
+/* --- comm_protocols stubs --- */
+__attribute__((weak)) esp_err_t can_bus_init(void) { return ESP_OK; }
+__attribute__((weak)) void can_bus_poll(void) {}
+__attribute__((weak)) esp_err_t rs485_modbus_init(void) { return ESP_OK; }
+__attribute__((weak)) void rs485_modbus_poll(void) {}
+__attribute__((weak)) esp_err_t rf_433_init(void) { return ESP_OK; }
+__attribute__((weak)) esp_err_t wiegand_init(void) { return ESP_OK; }
+__attribute__((weak)) esp_err_t api_wiegand_enroll(void *req) { (void)req; return ESP_OK; }
