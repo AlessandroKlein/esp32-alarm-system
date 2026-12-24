@@ -167,11 +167,11 @@ create_release() {
     title="${RELEASE_TITLE:-Release $version}"
 
     # Notas del release
-    local notes_flag=()
+    local notes_text
     if [[ -n "${RELEASE_NOTES:-}" ]] && [[ -f "$RELEASE_NOTES" ]]; then
-        notes_flag=(-F "body=@$RELEASE_NOTES")
+        notes_text=$(cat "$RELEASE_NOTES")
     else
-        notes_flag=(-F "body=Release automático generado por github-release-agent.sh para $version")
+        notes_text="Release automático generado por github-release-agent.sh para $version"
     fi
 
     local draft_flag=()
@@ -188,7 +188,7 @@ create_release() {
         log_info "Actualizando release existente $tag..."
         gh release edit "$tag" \
             --title "$title" \
-            "${notes_flag[@]}" \
+            --notes "$notes_text" \
             "${draft_flag[@]}" \
             "${prerelease_flag[@]}" \
             2>&1 || log_warn "No se pudo editar el release, continuando..."
@@ -196,7 +196,7 @@ create_release() {
         log_info "Creando release $tag en GitHub..."
         gh release create "$tag" \
             --title "$title" \
-            "${notes_flag[@]}" \
+            --notes "$notes_text" \
             "${draft_flag[@]}" \
             "${prerelease_flag[@]}" \
             2>&1
