@@ -1,0 +1,24 @@
+# Ejemplo de configuración para github-release-agent.sh
+# Copiar a .github-release-config y editar según el proyecto
+
+# Repositorio (se detecta automáticamente desde git remote origin si no se especifica)
+# GITHUB_REPO="owner/repo"
+
+# Título del release
+# RELEASE_TITLE="Release v1.0.0"
+
+# Archivo con notas del release (markdown)
+# RELEASE_NOTES="RELEASE_NOTES.md"
+
+# Crear como borrador
+# DRAFT="false"
+
+# Marcar como prerelease
+# PRERELEASE="false"
+
+# Binarios por defecto (se pueden pasar como argumentos también)
+# DEFAULT_BINARIES=(
+#   ".pio/build/esp32/firmware.bin"
+#   ".pio/build/esp32/bootloader.bin"
+#   ".pio/build/esp32/partitions.bin"
+# )
