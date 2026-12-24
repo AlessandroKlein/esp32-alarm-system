@@ -47,7 +47,7 @@ extern QueueHandle_t g_alarm_event_queue;
 
 static const char *TAG = "rf_433";
 
-#define CC1101_SPI_HOST       (CONFIG_ALARM_RF_CC1101_SPI_HOST == 2 ? SPI2_HOST : SPI3_HOST)
+#define CC1101_SPI_HOST       SPI2_HOST
 #define CC1101_CS_GPIO        ALARM_PIN_RF_CS
 #define CC1101_GDO0_GPIO      ALARM_PIN_RF_GDO0
 #define CC1101_GDO2_GPIO      ALARM_PIN_RF_GDO2

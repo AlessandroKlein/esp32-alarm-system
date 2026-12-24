@@ -103,20 +103,28 @@ static esp_err_t eth_init_mac_native(void)
         return ESP_FAIL;
     }
 
-    /* Create ESP32 EMAC config */
+#if CONFIG_IDF_TARGET_ESP32 || CONFIG_IDF_TARGET_ESP32H2 || CONFIG_IDF_TARGET_ESP32H4 || CONFIG_IDF_TARGET_ESP32P4
+    /* Native EMAC targets only */
     eth_esp32_emac_config_t esp32_emac_config = ETH_ESP32_EMAC_DEFAULT_CONFIG();
-    esp32_emac_config.smi_gpio.mdc_num = CONFIG_ALARM_ETH_MDC;
-    esp32_emac_config.smi_gpio.mdio_num = CONFIG_ALARM_ETH_MDIO;
+    esp32_emac_config.smi_gpio.mdc_num = CONFIG_ALARM_ETH_MDC_GPIO;
+    esp32_emac_config.smi_gpio.mdio_num = CONFIG_ALARM_ETH_MDIO_GPIO;
     
     /* Create MAC instance for native Ethernet */
     esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&esp32_emac_config, &mac_config);
     if (!mac) {
         ESP_LOGE(TAG, "No se pudo crear MAC Ethernet");
-        esp_eth_phy_del(phy);
+        phy->del(phy);
         esp_netif_destroy(s_eth_netif);
         s_eth_netif = NULL;
         return ESP_FAIL;
     }
+#else
+    ESP_LOGE(TAG, "Native Ethernet MAC not available on this target");
+        phy->del(phy);
+        esp_netif_destroy(s_eth_netif);
+        s_eth_netif = NULL;
+        return ESP_ERR_NOT_SUPPORTED;
+#endif
 
     esp_eth_config_t eth_config = ETH_DEFAULT_CONFIG(mac, phy);
     esp_err_t ret = esp_eth_driver_install(&eth_config, &s_eth_handle);
@@ -177,7 +185,7 @@ static esp_err_t eth_init_spi(void)
      * se deja la estructura preparada para integrar drivers de terceros
      * (lvgl/esp-idf-components) sin modificar el resto del sistema. */
 
-#if CONFIG_ALARM_HAS_ETH_W5500
+#if 0
     {
         spi_bus_config_t buscfg = {
             .miso_io_num = CONFIG_ALARM_ETH_SPI_MISO_GPIO,

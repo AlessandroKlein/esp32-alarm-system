@@ -1,5 +1,10 @@
 /*
  * ESP32 Alarm System - Expansor SPI Header
+ *
+ * Provides a unified interface for SPI/I2C expansors (MCP23S17, MCP3008,
+ * MCP3208, MAX31855, ADS1115, MCP23017, PCF8575, 74HC165, 74HC595,
+ * 74LVC138A, SC16IS750). Used for zone inputs, siren outputs, and ADC
+ * reading across all ESP32 targets.
  */
 
 #pragma once

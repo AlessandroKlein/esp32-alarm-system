@@ -39,6 +39,14 @@ extern "C" {
     #define ALARM_HAS_WIFI 1
     #define ALARM_HAS_BLUETOOTH 1
     #define ALARM_HAS_USB_OTG 1
+#elif CONFIG_IDF_TARGET_ESP32C3
+    #define ALARM_TARGET_ESP32C3 1
+    #define ALARM_TARGET_NAME "ESP32-C3"
+    #define ALARM_HAS_DUAL_CORE 0
+    #define ALARM_HAS_CAN 0
+    #define ALARM_HAS_WIFI 1
+    #define ALARM_HAS_BLUETOOTH 1
+    #define ALARM_HAS_PSRAM 0
 #elif CONFIG_IDF_TARGET_ESP32C6
     #define ALARM_TARGET_ESP32C6 1
     #define ALARM_TARGET_NAME "ESP32-C6"

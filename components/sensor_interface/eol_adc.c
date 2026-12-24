@@ -22,7 +22,7 @@ esp_err_t eol_adc_init(void)
 {
     ESP_LOGI(TAG, "Initializing EOL ADC");
 
-#if CONFIG_ALARM_ADC_CALIBRATION
+#if CONFIG_ALARM_ADC_CALIBRATION && defined(CONFIG_ADC_CAL_EFUSE_TP_SUPPORTED) && defined(ESP_ADC_CAL_VAL_EFUSE_VREF)
     // Initialize ADC calibration
     s_adc_chars = calloc(1, sizeof(esp_adc_cal_characteristics_t));
     if (!s_adc_chars) {

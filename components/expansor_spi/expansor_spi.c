@@ -34,7 +34,7 @@ static void expansor_poll_pcf8575(uint8_t index);
 static void expansor_poll_74hc165(uint8_t index);
 static void expansor_spi_auto_detect(void);
 
-#define EXPANSOR_SPI_HOST       (CONFIG_ALARM_EXPANSOR_SPI_HOST == 2 ? SPI2_HOST : SPI3_HOST)
+#define EXPANSOR_SPI_HOST       SPI2_HOST
 #define EXPANSOR_SPI_CLK        CONFIG_ALARM_EXPANSOR_SPI_CLK_GPIO
 #define EXPANSOR_SPI_MISO       CONFIG_ALARM_EXPANSOR_SPI_MISO_GPIO
 #define EXPANSOR_SPI_MOSI       CONFIG_ALARM_EXPANSOR_SPI_MOSI_GPIO
