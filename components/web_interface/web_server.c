@@ -12,6 +12,7 @@
 #include "cJSON.h"
 #include "config_master.h"
 #include <string.h>
+/* #include "mdns.h" - temporarily disabled, needs ESP-IDF mdns component */
 
 static const char *TAG = "web_srv";
 
@@ -73,6 +74,14 @@ esp_err_t web_server_start(void)
             ESP_LOGE(TAG, "Failed to register handler for %s: %s", s_uri_handlers[i].uri, esp_err_to_name(ret));
         }
     }
+
+    /* mDNS temporarily disabled - needs proper ESP-IDF mdns component setup */
+    /* mdns_init(); */
+    /* mdns_hostname_set("esp32-alarm"); */
+    /* mdns_instance_name_set("ESP32 Alarm System"); */
+    /* mdns_service_add(NULL, "_http", "_tcp", 80, NULL, 0); */
+    /* mdns_service_instance_name_set("ESP32 Alarm Web", "_http", "_tcp"); */
+    /* ESP_LOGI(TAG, "mDNS started: esp32-alarm.local"); */
 
     ESP_LOGI(TAG, "HTTP server started on port %d", CONFIG_ALARM_WEB_SERVER_PORT);
     return ESP_OK;
