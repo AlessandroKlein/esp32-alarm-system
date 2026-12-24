@@ -972,4 +972,73 @@ config ALARM_DEBUG_VERBOSE
     help
         Enable detailed debug logs (increases flash usage).
 
+# Core components
+config ALARM_HAS_ALARM_CORE
+    bool "Enable Alarm Core (state machine)"
+    default y
+    help
+        Enable alarm state machine core logic.
+
+config ALARM_HAS_SENSOR_INTERFACE
+    bool "Enable Sensor Interface (zones, expansors)"
+    default y
+    help
+        Enable sensor interface for zone monitoring.
+
+config ALARM_HAS_WATCHDOG
+    bool "Enable Watchdog Task"
+    default y
+    help
+        Enable Core 1 watchdog task for task health monitoring.
+
+config ALARM_HAS_WEB
+    bool "Enable Web Interface"
+    default y
+    help
+        Enable web server and configuration interface.
+
+config ALARM_HAS_STORAGE
+    bool "Enable Storage (NVS, LittleFS, logging)"
+    default y
+    help
+        Enable NVS, LittleFS, and logging storage.
+
+config ALARM_HAS_RTC
+    bool "Enable RTC (Real Time Clock)"
+    default y
+    help
+        Enable RTC synchronization and timekeeping.
+
+config ALARM_HAS_MQTT
+    bool "Enable MQTT Client"
+    default y if CONFIG_ALARM_HAS_WIFI || CONFIG_ALARM_HAS_ETHERNET
+    default n
+    help
+        Enable MQTT client for Home Assistant integration.
+        Requires WiFi or Ethernet network connectivity.
+
+config ALARM_HAS_POWER_MONITOR
+    bool "Enable Power Monitor"
+    default y
+    help
+        Enable power monitoring and mains detection.
+
+config ALARM_HAS_EXPANSOR_SPI
+    bool "Enable SPI Expansor Support"
+    default y
+    help
+        Enable SPI expansor modules (74HC595, MCP23S17, etc.) for I/O expansion.
+
+config ALARM_HAS_COMM_PROTOCOLS
+    bool "Enable Communication Protocols (CAN, RS485, RF, Wiegand)"
+    default y
+    help
+        Enable CAN bus, RS-485, RF 433 MHz, and Wiegand communication protocols.
+
+config ALARM_HAS_SPIFFS
+    bool "Enable SPIFFS/LittleFS Storage"
+    default y
+    help
+        Enable SPIFFS or LittleFS partition for data storage.
+
 endmenu

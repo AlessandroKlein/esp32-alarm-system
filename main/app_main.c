@@ -261,6 +261,7 @@ esp_err_t core1_task_init(void)
 {
     BaseType_t ret;
 
+#if CONFIG_ALARM_HAS_ALARM_CORE
     // Alarm Task - Highest priority on Core 1
     ret = xTaskCreatePinnedToCore(
         core1_alarm_task,
@@ -275,7 +276,9 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create alarm_task");
         return ESP_FAIL;
     }
+#endif
 
+#if CONFIG_ALARM_HAS_SENSOR_INTERFACE
     // Sensor Poll Task - High priority on Core 1
     ret = xTaskCreatePinnedToCore(
         core1_sensor_poll_task,
@@ -290,7 +293,9 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create sensor_poll_task");
         return ESP_FAIL;
     }
+#endif
 
+#if CONFIG_ALARM_HAS_WATCHDOG
     // Watchdog Task - High priority on Core 1
     ret = xTaskCreatePinnedToCore(
         core1_watchdog_task,
@@ -305,6 +310,7 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create watchdog_task");
         return ESP_FAIL;
     }
+#endif
 
     ESP_LOGI(TAG, "Core 1 tasks started");
     return ESP_OK;
@@ -314,6 +320,7 @@ esp_err_t core0_task_init(void)
 {
     BaseType_t ret;
 
+#if CONFIG_ALARM_HAS_ETHERNET || CONFIG_ALARM_HAS_WIFI
     // Network Task - Normal priority on Core 0
     ret = xTaskCreatePinnedToCore(
         core0_network_task,
@@ -328,7 +335,9 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create network_task");
         return ESP_FAIL;
     }
+#endif
 
+#if CONFIG_ALARM_HAS_WEB
     // Web Server Task - Normal priority on Core 0
     ret = xTaskCreatePinnedToCore(
         core0_web_server_task,
@@ -343,7 +352,9 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create web_server_task");
         return ESP_FAIL;
     }
+#endif
 
+#if CONFIG_ALARM_HAS_STORAGE
     // Storage Task - Low priority on Core 0
     ret = xTaskCreatePinnedToCore(
         core0_storage_task,
@@ -358,7 +369,9 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create storage_task");
         return ESP_FAIL;
     }
+#endif
 
+#if CONFIG_ALARM_HAS_RTC
     // RTC Sync Task - Low priority on Core 0
     ret = xTaskCreatePinnedToCore(
         core0_rtc_sync_task,
@@ -373,6 +386,7 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create rtc_sync_task");
         return ESP_FAIL;
     }
+#endif
 
     ESP_LOGI(TAG, "Core 0 tasks started");
     return ESP_OK;
@@ -422,17 +436,29 @@ void core1_sensor_poll_task(void *pvParameters)
     const TickType_t period = pdMS_TO_TICKS(CONFIG_ALARM_EXPANSOR_POLL_INTERVAL_MS);
 
     while (1) {
+#if CONFIG_ALARM_HAS_EXPANSOR_SPI
         // Poll expansors for zone states
         expansor_spi_poll_all();
+#endif
 
-        // Poll CAN bus sensors
 #if CONFIG_ALARM_HAS_CAN
+        // Poll CAN bus sensors
         can_bus_poll();
 #endif
 
-        // Poll RS-485 sensors
 #if CONFIG_ALARM_HAS_RS485
+        // Poll RS-485 sensors
         rs485_modbus_poll();
+#endif
+
+#if CONFIG_ALARM_HAS_RF
+        // Poll RF 433 sensors
+        rf_433_poll();
+#endif
+
+#if CONFIG_ALARM_HAS_WIEGAND
+        // Poll Wiegand readers
+        wiegand_poll();
 #endif
 
         // Feed task watchdog
@@ -443,6 +469,7 @@ void core1_sensor_poll_task(void *pvParameters)
 }
 
 // Core 1: Watchdog Task
+#if CONFIG_ALARM_HAS_WATCHDOG
 void core1_watchdog_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "Watchdog task started on Core %d", xPortGetCoreID());
@@ -464,6 +491,7 @@ void core1_watchdog_task(void *pvParameters)
         vTaskDelay(period);
     }
 }
+#endif
 
 /* ------------------------------------------------------------------------
  * WiFi STA connection helper
@@ -623,6 +651,7 @@ void core0_network_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "Network task started on Core %d", xPortGetCoreID());
 
+#if CONFIG_ALARM_HAS_ETHERNET || CONFIG_ALARM_HAS_WIFI
     // Initialize Ethernet (si está habilitado)
 #if CONFIG_ALARM_HAS_ETHERNET
     ESP_ERROR_CHECK(eth_init());
@@ -634,9 +663,15 @@ void core0_network_task(void *pvParameters)
 #endif
 
     // Initialize MQTT
+#if CONFIG_ALARM_HAS_MQTT
     ESP_ERROR_CHECK(mqtt_ha_init());
+#endif
 
     network_priority_loop();
+#else
+    ESP_LOGW(TAG, "Network task: neither Ethernet nor WiFi enabled");
+    network_priority_loop();
+#endif
 }
 
 // Core 0: Web Server Task
