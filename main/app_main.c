@@ -74,6 +74,7 @@ static bool s_eth_connected;
 static bool s_wifi_connected;
 static bool s_ap_mode;
 static esp_netif_t *s_wifi_netif;
+static int s_wifi_retry_count;
 static bool wifi_stack_init;
 static esp_err_t wifi_sta_connect_from_nvs(void);
 static void network_priority_loop(void);
@@ -622,9 +623,36 @@ static void network_priority_loop(void)
                 esp_err_t ret = wifi_sta_connect_from_nvs();
                 if (ret == ESP_OK) {
                     s_wifi_connected = true;
+                    s_wifi_retry_count = 0;
                     ESP_LOGI(TAG, "WiFi STA conectado");
                 } else {
                     s_wifi_connected = false;
+                    s_wifi_retry_count++;
+                    ESP_LOGW(TAG, "WiFi STA falló (intento %d/%d)", s_wifi_retry_count, CONFIG_ALARM_WIFI_MAX_RETRIES);
+#if CONFIG_ALARM_WIFI_AUTO_AP_FALLBACK
+                    if (s_wifi_retry_count >= CONFIG_ALARM_WIFI_MAX_RETRIES && !s_ap_mode) {
+                        ESP_LOGI(TAG, "WiFi no disponible tras %d intentos, entrando en modo AP automático", CONFIG_ALARM_WIFI_MAX_RETRIES);
+                        s_ap_mode = true;
+#if CONFIG_ALARM_HAS_WIFI
+                        esp_wifi_disconnect();
+                        esp_wifi_stop();
+#endif
+#if CONFIG_ALARM_HAS_ETHERNET
+                        eth_deinit();
+#endif
+                        s_eth_connected = false;
+                        esp_err_t ret_ap = web_config_start_ap(
+                            CONFIG_ALARM_WEB_AP_SSID,
+                            CONFIG_ALARM_WEB_AP_PASSWORD,
+                            CONFIG_ALARM_WEB_AP_CHANNEL);
+                        if (ret_ap == ESP_OK) {
+                            ESP_LOGI(TAG, "Modo AP automático iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
+                        } else {
+                            ESP_LOGE(TAG, "Error iniciando AP automático: %s", esp_err_to_name(ret_ap));
+                            s_ap_mode = false;
+                        }
+                    }
+#endif
                 }
             }
             if (s_wifi_connected) {

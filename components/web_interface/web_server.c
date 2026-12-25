@@ -12,7 +12,7 @@
 #include "cJSON.h"
 #include "config_master.h"
 #include <string.h>
-/* #include "mdns.h" - temporarily disabled, needs ESP-IDF mdns component */
+/* #include "mdns.h" - not available as direct ESP-IDF component */
 
 static const char *TAG = "web_srv";
 
@@ -75,7 +75,7 @@ esp_err_t web_server_start(void)
         }
     }
 
-    /* mDNS temporarily disabled - needs proper ESP-IDF mdns component setup */
+    /* mDNS temporarily disabled - needs proper ESP-IDF component setup */
     /* mdns_init(); */
     /* mdns_hostname_set("esp32-alarm"); */
     /* mdns_instance_name_set("ESP32 Alarm System"); */
@@ -104,8 +104,7 @@ httpd_handle_t web_server_get_handle(void)
 // Simple broadcast - just log for now
 void web_server_broadcast(const char *data, size_t len)
 {
-    if (!s_server) return;
-    ESP_LOGD(TAG, "Broadcast: %.*s", (int)len, data);
+    ESP_LOGD(TAG, "Broadcast: %.*s", (int)len, len > 0 ? (int)len : 0, data);
 }
 
 void web_server_broadcast_json(cJSON *json)
