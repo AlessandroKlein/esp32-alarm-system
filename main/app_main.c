@@ -116,6 +116,14 @@ void app_main(void)
     ESP_ERROR_CHECK(nvs_config_init());
     ESP_ERROR_CHECK(log_buffer_init());
 
+    /* Cargar credenciales WiFi desde .env si existen (para conexión automática) */
+    esp_err_t env_ret = web_config_load_wifi_from_env();
+    if (env_ret == ESP_OK) {
+        ESP_LOGI(TAG, "Credenciales WiFi cargadas desde .env");
+    } else {
+        ESP_LOGI(TAG, "No hay .env o credenciales ya en NVS, intentando NVS...");
+    }
+
     // Load saved alarm state from NVS
     alarm_state_t saved_state;
     if (nvs_load_alarm_state(&saved_state) == ESP_OK) {

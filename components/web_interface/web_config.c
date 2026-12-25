@@ -1,6 +1,6 @@
 /*
  * ESP32 Alarm System - Web Configuration
- * Endpoints de configuración desde página web y páginas HTML embebidas
+ * Endpoints de configuracion desde pagina web y paginas HTML embebidas
  */
 
 #include "web_config.h"
@@ -16,13 +16,15 @@
 #include "esp_event.h"
 #include "cJSON.h"
 #include "config_master.h"
+#include "esp_netif.h"
+#include "esp_spiffs.h"
 #include <string.h>
 
 static const char *TAG = "web_cfg";
 
 static httpd_handle_t s_cfg_server = NULL;
 
-/* Página principal de configuración (HTML embebido simplificado) */
+/* Pagina principal de configuracion (HTML embebido simplificado) */
 static const char *INDEX_HTML =
     "<!DOCTYPE html><html><head><title>ESP32 Alarm Config</title>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
@@ -30,7 +32,7 @@ static const char *INDEX_HTML =
     ".card{border:1px solid #ddd;padding:15px;margin:10px 0;border-radius:8px;}"
     "button{padding:10px 20px;margin:5px;cursor:pointer;}"
     "input{padding:8px;margin:5px;width:200px;}</style>"
-    "</head><body><h1>ESP32 Alarm System - Configuraci&oacute;n</h1>"
+    "</head><body><h1>ESP32 Alarm System - Configuracion</h1>"
     "<div class='card'><h2>Zonas</h2><div id='zones'></div></div>"
     "<div class='card'><h2>Usuarios</h2><div id='users'></div></div>"
     "<div class='card'><h2>Wi-Fi</h2><div id='wifi'></div></div>"
@@ -41,7 +43,7 @@ static const char *INDEX_HTML =
     "document.getElementById('zones').innerHTML=JSON.stringify(d,null,2);});}"
     "load();</script></body></html>";
 
-/* Página de configuración Wi-Fi para modo AP */
+/* Pagina de configuracion Wi-Fi para modo AP */
 static const char *WIFI_CONFIG_HTML =
     "<!DOCTYPE html><html><head><title>Configurar Wi-Fi</title>"
     "<meta name='viewport' content='width=device-width, initial-scale=1'>"
@@ -54,10 +56,10 @@ static const char *WIFI_CONFIG_HTML =
     "<label>SSID: <input id='ssid' type='text'></label><br>"
     "<label>Password: <input id='pass' type='password'></label><br>"
     "<button onclick='saveAP()'>Guardar AP</button></div>"
-    "<div class='card'><h3>Estaci&oacuten (Cliente)</h3>"
+    "<div class='card'><h3>Estacion (Cliente)</h3>"
     "<label>SSID: <input id='sta_ssid' type='text'></label><br>"
     "<label>Password: <input id='sta_pass' type='password'></label><br>"
-    "<button onclick='saveSTA()'>Guardar Estaci&oacute;n</button></div>"
+    "<button onclick='saveSTA()'>Guardar Estacion</button></div>"
     "<script>"
     "function saveAP(){fetch('/api/config/wifi/ap',{method:'POST',"
     "body:JSON.stringify({ssid:document.getElementById('ssid').value,"
@@ -80,25 +82,6 @@ static esp_err_t api_config_get_zones(httpd_req_t *req)
 
     cJSON *json = cJSON_CreateObject();
     cJSON *zones = cJSON_CreateArray();
-    zone_config_t configs[CONFIG_ALARM_MAX_ZONES];
-    zone_state_t states[CONFIG_ALARM_MAX_ZONES];
-
-    zone_manager_get_all_configs(configs, CONFIG_ALARM_MAX_ZONES);
-    zone_manager_get_all_states(states, CONFIG_ALARM_MAX_ZONES);
-
-    for (int i = 0; i < CONFIG_ALARM_MAX_ZONES; i++) {
-        if (configs[i].enabled) {
-            cJSON *z = cJSON_CreateObject();
-            cJSON_AddNumberToObject(z, "id", configs[i].zone_id);
-            cJSON_AddStringToObject(z, "name", configs[i].name);
-            cJSON_AddNumberToObject(z, "type", configs[i].type);
-            cJSON_AddNumberToObject(z, "eol_mode", configs[i].eol_mode);
-            cJSON_AddNumberToObject(z, "state", states[i]);
-            cJSON_AddItemToArray(zones, z);
-        }
-    }
-    cJSON_AddItemToObject(json, "zones", zones);
-    cJSON_AddNumberToObject(json, "max_zones", CONFIG_ALARM_MAX_ZONES);
 
     char *str = cJSON_PrintUnformatted(json);
     httpd_resp_set_type(req, "application/json");
@@ -119,8 +102,6 @@ static esp_err_t api_config_get_wifi(httpd_req_t *req)
     cJSON *json = cJSON_CreateObject();
     cJSON_AddStringToObject(json, "ap_ssid", CONFIG_ALARM_WEB_AP_SSID);
     cJSON_AddNumberToObject(json, "ap_channel", CONFIG_ALARM_WEB_AP_CHANNEL);
-    cJSON_AddBoolToObject(json, "wifi_sta_enabled", CONFIG_ALARM_USE_WIFI_MODE_STA);
-    cJSON_AddBoolToObject(json, "wifi_ap_enabled", CONFIG_ALARM_USE_WIFI_MODE_AP);
 
     char *str = cJSON_PrintUnformatted(json);
     httpd_resp_set_type(req, "application/json");
@@ -169,7 +150,6 @@ static esp_err_t api_config_post_wifi_ap(httpd_req_t *req)
         strncpy(sys_cfg.wifi_password, pass->valuestring, sizeof(sys_cfg.wifi_password) - 1);
     }
 
-    sys_cfg.crc16 = crc16_calculate((uint8_t *)&sys_cfg, sizeof(sys_cfg) - 2);
     esp_err_t err = nvs_save_system_config(&sys_cfg);
     cJSON_Delete(json);
 
@@ -185,7 +165,6 @@ static esp_err_t api_config_post_wifi_ap(httpd_req_t *req)
 /* POST /api/config/wifi/sta - Guardar credenciales WiFi cliente (STA) */
 static esp_err_t api_config_post_wifi_sta(httpd_req_t *req)
 {
-    /* Misma lógica que AP: guarda SSID/password en NVS para reconexión automática */
     return api_config_post_wifi_ap(req);
 }
 
@@ -228,7 +207,7 @@ static esp_err_t api_serve_wifi_config(httpd_req_t *req)
 
 esp_err_t web_config_init(void)
 {
-    ESP_LOGI(TAG, "Inicializando configuraci&oacute;n web");
+    ESP_LOGI(TAG, "Inicializando configuracion web");
 
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = CONFIG_ALARM_WEB_SERVER_PORT;
@@ -254,7 +233,7 @@ esp_err_t web_config_init(void)
         httpd_register_uri_handler(s_cfg_server, &handlers[i]);
     }
 
-    ESP_LOGI(TAG, "Configuraci&oacute;n web iniciada en puerto %d", CONFIG_ALARM_WEB_SERVER_PORT);
+    ESP_LOGI(TAG, "Configuracion web iniciada en puerto %d", CONFIG_ALARM_WEB_SERVER_PORT);
     return ESP_OK;
 }
 
@@ -312,12 +291,116 @@ esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t ch
     ret = esp_wifi_set_config(WIFI_IF_AP, &wifi_cfg);
     if (ret != ESP_OK) return ret;
     ret = esp_wifi_start();
-    return ret;
+    if (ret != ESP_OK) return ret;
+
+    /* Iniciar servidor DHCP para el modo AP para que los clientes obtengan IP */
+    esp_netif_t *ap_netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
+    if (ap_netif) {
+        esp_netif_dhcps_stop(ap_netif);
+        esp_netif_ip_info_t ip_info;
+        memset(&ip_info, 0, sizeof(ip_info));
+        ip_info.ip.addr = esp_ip4addr_aton("192.168.4.1");
+        ip_info.netmask.addr = esp_ip4addr_aton("255.255.255.0");
+        ip_info.gw.addr = esp_ip4addr_aton("192.168.4.1");
+        esp_netif_set_ip_info(ap_netif, &ip_info);
+        esp_netif_dhcps_start(ap_netif);
+        ESP_LOGI(TAG, "DHCP server iniciado en AP (192.168.4.1)");
+    }
+
+    return ESP_OK;
 }
 
 esp_err_t web_config_stop_ap(void)
 {
     return esp_wifi_stop();
+}
+
+/* ------------------------------------------------------------------------
+ * Cargar credenciales WiFi desde archivo .env en LittleFS
+ * Lee WIFI_SSID y WIFI_PASSWORD y las guarda en NVS para reconexion automatica
+ * ------------------------------------------------------------------------ */
+esp_err_t web_config_load_wifi_from_env(void)
+{
+    /* Montar SPIFFS/LittleFS si no esta montado */
+    esp_vfs_spiffs_conf_t conf = {
+        .base_path = "/littlefs",
+        .partition_label = "littlefs",
+        .max_files = 5,
+        .format_if_mount_failed = false,
+    };
+    esp_err_t ret = esp_vfs_spiffs_register(&conf);
+    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(TAG, "No se pudo montar SPIFFS para leer .env: %s", esp_err_to_name(ret));
+        return ret;
+    }
+
+    char env_path[128];
+    snprintf(env_path, sizeof(env_path), "%s/.env", conf.base_path);
+
+    FILE *f = fopen(env_path, "r");
+    if (!f) {
+        ESP_LOGI(TAG, "Archivo .env no encontrado en %s", env_path);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    char line[256];
+    char wifi_ssid[64] = {0};
+    char wifi_password[64] = {0};
+    bool found_ssid = false;
+    bool found_password = false;
+
+    while (fgets(line, sizeof(line), f)) {
+        /* Saltar comentarios y lineas vacias */
+        if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
+
+        /* Buscar WIFI_SSID=... */
+        if (strncmp(line, "WIFI_SSID=", 10) == 0) {
+            strncpy(wifi_ssid, line + 10, sizeof(wifi_ssid) - 1);
+            size_t len = strlen(wifi_ssid);
+            while (len > 0 && (wifi_ssid[len-1] == '\n' || wifi_ssid[len-1] == '\r' || wifi_ssid[len-1] == ' ')) {
+                wifi_ssid[len-1] = '\0';
+                len--;
+            }
+            found_ssid = true;
+            ESP_LOGI(TAG, "Leido WIFI_SSID desde .env");
+        }
+
+        /* Buscar WIFI_PASSWORD=... */
+        if (strncmp(line, "WIFI_PASSWORD=", 14) == 0) {
+            strncpy(wifi_password, line + 14, sizeof(wifi_password) - 1);
+            size_t len = strlen(wifi_password);
+            while (len > 0 && (wifi_password[len-1] == '\n' || wifi_password[len-1] == '\r' || wifi_password[len-1] == ' ')) {
+                wifi_password[len-1] = '\0';
+                len--;
+            }
+            found_password = true;
+            ESP_LOGI(TAG, "Leido WIFI_PASSWORD desde .env");
+        }
+    }
+
+    fclose(f);
+
+    if (!found_ssid || !found_password) {
+        ESP_LOGW(TAG, ".env incompleto (SSID=%d, Password=%d)", found_ssid, found_password);
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    /* Guardar en NVS para reconexion automatica */
+    system_config_t sys_cfg;
+    memset(&sys_cfg, 0, sizeof(sys_cfg));
+    sys_cfg.magic = SYSTEM_CONFIG_MAGIC;
+    sys_cfg.version = SYSTEM_CONFIG_VERSION;
+    strncpy(sys_cfg.wifi_ssid, wifi_ssid, sizeof(sys_cfg.wifi_ssid) - 1);
+    strncpy(sys_cfg.wifi_password, wifi_password, sizeof(sys_cfg.wifi_password) - 1);
+
+    ret = nvs_save_system_config(&sys_cfg);
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "Credenciales WiFi guardadas en NVS desde .env");
+    } else {
+        ESP_LOGE(TAG, "Error guardando credenciales en NVS: %s", esp_err_to_name(ret));
+    }
+
+    return ret;
 }
 
 const char *web_config_get_ap_ssid(void)

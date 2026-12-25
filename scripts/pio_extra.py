@@ -14,20 +14,13 @@ env = DefaultEnvironment()
 # Get project directory
 project_dir = env.get('PROJECT_DIR')
 
-# Add extra component directories - minimal set for esp32-web target
+# Add ALL component directories for every target
+# This ensures all components are available regardless of target
 pio_env = env.get('PIOENV', 'esp32s3')
-if pio_env == 'esp32-web':
-    extra_components = [
-        os.path.join(project_dir, 'components', 'web_interface'),
-        os.path.join(project_dir, 'components', 'storage'),
-        os.path.join(project_dir, 'components', 'ethernet'),
-        os.path.join(project_dir, 'main'),
-    ]
-else:
-    extra_components = [
-        os.path.join(project_dir, 'components'),
-        os.path.join(project_dir, 'main'),
-    ]
+extra_components = [
+    os.path.join(project_dir, 'components'),
+    os.path.join(project_dir, 'main'),
+]
 
 # Add to ESP-IDF component paths
 for comp_dir in extra_components:

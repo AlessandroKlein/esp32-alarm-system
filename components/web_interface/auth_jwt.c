@@ -199,3 +199,20 @@ esp_err_t auth_jwt_set_secret(const uint8_t *secret, size_t len)
     memcpy(s_jwt_secret, secret, 32);
     return ESP_OK;
 }
+
+bool auth_jwt_verify_from_req(httpd_req_t *req, uint8_t *out_user_id, uint8_t *out_permissions)
+{
+    if (!req) return false;
+
+    /* Get Authorization header */
+    char buf[256];
+    size_t buf_len = sizeof(buf);
+    esp_err_t ret = httpd_req_get_hdr_value_str(req, "Authorization", buf, buf_len);
+    if (ret != ESP_OK) return false;
+
+    /* Expect "Bearer <token>" */
+    if (strncmp(buf, "Bearer ", 7) != 0) return false;
+
+    const char *token = buf + 7;
+    return auth_jwt_verify(token, out_user_id, out_permissions);
+}

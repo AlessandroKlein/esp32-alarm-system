@@ -26,6 +26,7 @@ wifi_mode_t web_config_get_wifi_mode(void);
 bool web_config_is_access_allowed(bool from_ap, bool from_ethernet);
 esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t channel);
 esp_err_t web_config_stop_ap(void);
+esp_err_t web_config_load_wifi_from_env(void);
 const char *web_config_get_ap_ssid(void);
 const char *web_config_get_ap_password(void);
 
