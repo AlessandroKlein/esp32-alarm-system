@@ -763,7 +763,10 @@ void core0_web_server_task(void *pvParameters)
     ESP_LOGI(TAG, "Web server task started on Core %d", xPortGetCoreID());
     
     /* Iniciar servidor web en todas las interfaces disponibles */
-    ESP_ERROR_CHECK(web_server_start(NULL));
+    esp_err_t ret_ws = web_server_start(NULL);
+    if (ret_ws != ESP_OK) {
+        ESP_LOGE(TAG, "Web server failed to start: %s", esp_err_to_name(ret_ws));
+    }
 
     TickType_t last_wake = xTaskGetTickCount();
     const TickType_t period = pdMS_TO_TICKS(100);

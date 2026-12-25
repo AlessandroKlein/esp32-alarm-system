@@ -51,13 +51,18 @@ static const httpd_uri_t s_uri_handlers[] = {
 
 esp_err_t web_server_start(const char *bind_ip)
 {
+    if (s_server) {
+        ESP_LOGD(TAG, "Web server already running");
+        return ESP_OK;
+    }
+
     ESP_LOGI(TAG, "Starting web server%s", bind_ip ? bind_ip : "");
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = CONFIG_ALARM_WEB_SERVER_PORT;
     ESP_LOGI(TAG, "Web server will listen on all interfaces");
     config.max_uri_handlers = CONFIG_ALARM_WEB_MAX_URI_HANDLERS;
-    config.max_open_sockets = 16;
+    config.max_open_sockets = 4;
     config.lru_purge_enable = true;
     config.recv_wait_timeout = 10;
     config.send_wait_timeout = 10;
