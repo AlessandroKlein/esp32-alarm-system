@@ -689,7 +689,7 @@ static void network_priority_loop(void)
 #if CONFIG_ALARM_HAS_WEB
                             web_server_stop();
                             vTaskDelay(pdMS_TO_TICKS(500));
-                            esp_err_t ret_ws = web_server_start("192.168.4.1");
+                            esp_err_t ret_ws = web_server_start(NULL);
                             if (ret_ws == ESP_OK) {
                                 ESP_LOGI(TAG, "Servidor web escuchando en 192.168.4.1");
                             } else {
