@@ -74,6 +74,7 @@ void core0_rtc_sync_task(void *pvParameters);
 static bool s_eth_connected;
 static bool s_wifi_connected;
 static bool s_ap_mode;
+static bool s_ap_started;
 static esp_netif_t *s_wifi_netif;
 static int s_wifi_retry_count;
 static bool wifi_stack_init;
@@ -82,6 +83,7 @@ static void network_priority_loop(void);
 
 void app_main(void)
 {
+    s_ap_started = false;
     ESP_LOGI(TAG, "Starting ESP32 Alarm System");
     ESP_LOGI(TAG, "IDF Version: %s", esp_get_idf_version());
     ESP_LOGI(TAG, "Chip: %s", CONFIG_IDF_TARGET);

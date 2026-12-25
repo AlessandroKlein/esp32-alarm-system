@@ -286,6 +286,13 @@ esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t ch
     wifi_cfg.ap.max_connection = 4;
     wifi_cfg.ap.authmode = strlen((char*)wifi_cfg.ap.password) > 0 ? WIFI_AUTH_WPA_WPA2_PSK : WIFI_AUTH_OPEN;
 
+    /* Crear netif para el modo AP (necesario en ESP-IDF 5.x) */
+    esp_netif_t *ap_netif = esp_netif_create_default_wifi_ap();
+    if (!ap_netif) {
+        ESP_LOGE(TAG, "No se pudo crear netif para modo AP");
+        return ESP_ERR_NO_MEM;
+    }
+
     esp_err_t ret = esp_wifi_set_mode(WIFI_MODE_AP);
     if (ret != ESP_OK) return ret;
     ret = esp_wifi_set_config(WIFI_IF_AP, &wifi_cfg);
@@ -294,10 +301,8 @@ esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t ch
     if (ret != ESP_OK) return ret;
 
     /* Iniciar servidor DHCP para el modo AP para que los clientes obtengan IP */
-    esp_netif_t *ap_netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
     if (!ap_netif) {
         ESP_LOGE(TAG, "No se encontro netif WIFI_AP_DEF");
-        ESP_LOGE(TAG, "El netif del AP se crea automaticamente al iniciar WiFi");
         return ESP_ERR_INVALID_STATE;
     }
 
