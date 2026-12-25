@@ -295,17 +295,36 @@ esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t ch
 
     /* Iniciar servidor DHCP para el modo AP para que los clientes obtengan IP */
     esp_netif_t *ap_netif = esp_netif_get_handle_from_ifkey("WIFI_AP_DEF");
-    if (ap_netif) {
-        esp_netif_dhcps_stop(ap_netif);
-        esp_netif_ip_info_t ip_info;
-        memset(&ip_info, 0, sizeof(ip_info));
-        ip_info.ip.addr = esp_ip4addr_aton("192.168.4.1");
-        ip_info.netmask.addr = esp_ip4addr_aton("255.255.255.0");
-        ip_info.gw.addr = esp_ip4addr_aton("192.168.4.1");
-        esp_netif_set_ip_info(ap_netif, &ip_info);
-        esp_netif_dhcps_start(ap_netif);
-        ESP_LOGI(TAG, "DHCP server iniciado en AP (192.168.4.1)");
+    if (!ap_netif) {
+        ESP_LOGE(TAG, "No se encontro netif WIFI_AP_DEF");
+        ESP_LOGE(TAG, "El netif del AP se crea automaticamente al iniciar WiFi");
+        return ESP_ERR_INVALID_STATE;
     }
+
+    /* Detener DHCP si estaba activo */
+    esp_netif_dhcps_stop(ap_netif);
+
+    /* Configurar IP estatica del AP */
+    esp_netif_ip_info_t ip_info;
+    memset(&ip_info, 0, sizeof(ip_info));
+    ip_info.ip.addr = esp_ip4addr_aton("192.168.4.1");
+    ip_info.netmask.addr = esp_ip4addr_aton("255.255.255.0");
+    ip_info.gw.addr = esp_ip4addr_aton("192.168.4.1");
+    esp_err_t set_ip_ret = esp_netif_set_ip_info(ap_netif, &ip_info);
+    if (set_ip_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Error configurando IP del AP: %s", esp_err_to_name(set_ip_ret));
+        return set_ip_ret;
+    }
+
+    /* Iniciar servidor DHCP */
+    esp_err_t dhcp_ret = esp_netif_dhcps_start(ap_netif);
+    if (dhcp_ret != ESP_OK) {
+        ESP_LOGE(TAG, "Error iniciando servidor DHCP: %s", esp_err_to_name(dhcp_ret));
+        return dhcp_ret;
+    }
+
+    ESP_LOGI(TAG, "DHCP server iniciado en AP (192.168.4.1), red: 192.168.4.0/24");
+    ESP_LOGI(TAG, "Conectate al AP 'ESP32-Alarm' y accede a http://192.168.4.1");
 
     return ESP_OK;
 }

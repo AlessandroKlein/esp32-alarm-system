@@ -40,6 +40,7 @@
 #include "esp_netif.h"
 #include "nvs_config.h"
 #include "web_config.h"
+#include "esp_spiffs.h"
 
 static const char *TAG = "app_main";
 
@@ -115,6 +116,22 @@ void app_main(void)
     // Initialize storage (NVS + LittleFS)
     ESP_ERROR_CHECK(nvs_config_init());
     ESP_ERROR_CHECK(log_buffer_init());
+
+    /* Montar LittleFS para leer archivo .env */
+    esp_vfs_spiffs_conf_t spiffs_conf = {
+        .base_path = "/littlefs",
+        .partition_label = "littlefs",
+        .max_files = 5,
+        .format_if_mount_failed = true,
+    };
+    esp_err_t spiffs_ret = esp_vfs_spiffs_register(&spiffs_conf);
+    if (spiffs_ret == ESP_OK) {
+        ESP_LOGI(TAG, "LittleFS montado correctamente");
+    } else if (spiffs_ret == ESP_ERR_INVALID_STATE) {
+        ESP_LOGI(TAG, "LittleFS ya estaba montado");
+    } else {
+        ESP_LOGE(TAG, "Error montando LittleFS: %s", esp_err_to_name(spiffs_ret));
+    }
 
     /* Cargar credenciales WiFi desde .env si existen (para conexión automática) */
     esp_err_t env_ret = web_config_load_wifi_from_env();
