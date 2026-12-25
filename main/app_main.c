@@ -617,6 +617,17 @@ static void network_priority_loop(void)
                 CONFIG_ALARM_WEB_AP_CHANNEL);
             if (ret == ESP_OK) {
                 ESP_LOGI(TAG, "Modo AP iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
+                /* Reiniciar servidor web para escuchar en 192.168.4.1 */
+#if CONFIG_ALARM_HAS_WEB
+                web_server_stop();
+                vTaskDelay(pdMS_TO_TICKS(500));
+                esp_err_t ret_ws = web_server_start("192.168.4.1");
+                if (ret_ws == ESP_OK) {
+                    ESP_LOGI(TAG, "Servidor web escuchando en 192.168.4.1");
+                } else {
+                    ESP_LOGE(TAG, "Error iniciando servidor web: %s", esp_err_to_name(ret_ws));
+                }
+#endif
             } else {
                 ESP_LOGE(TAG, "Error iniciando AP: %s", esp_err_to_name(ret));
                 s_ap_mode = false;
@@ -674,6 +685,17 @@ static void network_priority_loop(void)
                             CONFIG_ALARM_WEB_AP_CHANNEL);
                         if (ret_ap == ESP_OK) {
                             ESP_LOGI(TAG, "Modo AP automático iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
+                            /* Reiniciar servidor web para escuchar en 192.168.4.1 */
+#if CONFIG_ALARM_HAS_WEB
+                            web_server_stop();
+                            vTaskDelay(pdMS_TO_TICKS(500));
+                            esp_err_t ret_ws = web_server_start("192.168.4.1");
+                            if (ret_ws == ESP_OK) {
+                                ESP_LOGI(TAG, "Servidor web escuchando en 192.168.4.1");
+                            } else {
+                                ESP_LOGE(TAG, "Error iniciando servidor web: %s", esp_err_to_name(ret_ws));
+                            }
+#endif
                         } else {
                             ESP_LOGE(TAG, "Error iniciando AP automático: %s", esp_err_to_name(ret_ap));
                             s_ap_mode = false;
@@ -734,7 +756,8 @@ void core0_web_server_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "Web server task started on Core %d", xPortGetCoreID());
     
-    ESP_ERROR_CHECK(web_server_start());
+    /* Iniciar servidor web en todas las interfaces disponibles */
+    ESP_ERROR_CHECK(web_server_start(NULL));
 
     TickType_t last_wake = xTaskGetTickCount();
     const TickType_t period = pdMS_TO_TICKS(100);

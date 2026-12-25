@@ -49,12 +49,13 @@ static const httpd_uri_t s_uri_handlers[] = {
     {.uri = "/*", .method = HTTP_GET, .handler = api_serve_static, .user_ctx = NULL},
 };
 
-esp_err_t web_server_start(void)
+esp_err_t web_server_start(const char *bind_ip)
 {
-    ESP_LOGI(TAG, "Starting web server");
+    ESP_LOGI(TAG, "Starting web server%s", bind_ip ? bind_ip : "");
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = CONFIG_ALARM_WEB_SERVER_PORT;
+    ESP_LOGI(TAG, "Web server will listen on all interfaces");
     config.max_uri_handlers = CONFIG_ALARM_WEB_MAX_URI_HANDLERS;
     config.max_open_sockets = 16;
     config.lru_purge_enable = true;
