@@ -45,8 +45,8 @@ static const httpd_uri_t s_uri_handlers[] = {
     {.uri = "/api/system/factory_reset", .method = HTTP_POST, .handler = api_factory_reset, .user_ctx = NULL},
     {.uri = "/api/ota", .method = HTTP_POST, .handler = api_ota_update, .user_ctx = NULL},
     
-    // Static file serving (embedded)
-    {.uri = "/*", .method = HTTP_GET, .handler = api_serve_static, .user_ctx = NULL},
+    // API endpoints
+    {.uri = "/*", .method = HTTP_GET, .handler = api_serve_page, .user_ctx = NULL},
 };
 
 esp_err_t web_server_start(const char *bind_ip)

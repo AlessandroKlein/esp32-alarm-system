@@ -83,6 +83,9 @@ static void network_priority_loop(void);
 
 void app_main(void)
 {
+    // Initialize task watchdog (silent, no panic on timeout)
+    esp_task_wdt_init(CONFIG_ALARM_WDT_TIMEOUT_MS / 1000, false);
+
     s_ap_started = false;
     ESP_LOGI(TAG, "Starting ESP32 Alarm System");
     ESP_LOGI(TAG, "IDF Version: %s", esp_get_idf_version());
