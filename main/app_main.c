@@ -642,7 +642,7 @@ static void network_priority_loop(void)
 
             // --- Prioridad 2: WiFi STA (solo si Ethernet no está disponible) ---
 #if CONFIG_ALARM_HAS_WIFI
-            if (!s_eth_connected && !s_wifi_connected) {
+            if (!s_eth_connected && !s_wifi_connected && !s_ap_mode) {
                 if (!wifi_stack_init) {
                     esp_netif_init();
                     esp_event_loop_create_default();
@@ -651,51 +651,71 @@ static void network_priority_loop(void)
                     wifi_stack_init = true;
                     ESP_LOGI(TAG, "WiFi stack initialized");
                 }
-                esp_err_t ret = wifi_sta_connect_from_nvs();
-                if (ret == ESP_OK) {
-                    s_wifi_connected = true;
-                    s_wifi_retry_count = 0;
-                    ESP_LOGI(TAG, "WiFi STA conectado");
-                } else {
-                    s_wifi_connected = false;
-                    s_wifi_retry_count++;
-                    ESP_LOGW(TAG, "WiFi STA falló (intento %d/%d)", s_wifi_retry_count, CONFIG_ALARM_WIFI_MAX_RETRIES);
+                /* Solo conectar si no hay netif STA ya creado */
+                esp_netif_t *sta_netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+                if (!sta_netif) {
+                    esp_err_t ret = wifi_sta_connect_from_nvs();
+                    if (ret == ESP_OK) {
+                        s_wifi_connected = true;
+                        s_wifi_retry_count = 0;
+                        ESP_LOGI(TAG, "WiFi STA conectado");
+                        /* Iniciar servidor web cuando se conecta WiFi */
+#if CONFIG_ALARM_HAS_WEB
+                        esp_err_t ret_ws = web_server_start(NULL);
+                        if (ret_ws == ESP_OK) {
+                            ESP_LOGI(TAG, "Servidor web iniciado en modo WiFi STA");
+                        } else {
+                            ESP_LOGE(TAG, "Error iniciando servidor web: %s", esp_err_to_name(ret_ws));
+                        }
+#endif
+                    } else {
+                        s_wifi_connected = false;
+                        s_wifi_retry_count++;
+                        ESP_LOGW(TAG, "WiFi STA falló (intento %d/%d)", s_wifi_retry_count, CONFIG_ALARM_WIFI_MAX_RETRIES);
 #if CONFIG_ALARM_WIFI_AUTO_AP_FALLBACK
-                    if (s_wifi_retry_count >= CONFIG_ALARM_WIFI_MAX_RETRIES && !s_ap_mode) {
-                        ESP_LOGI(TAG, "WiFi no disponible tras %d intentos, entrando en modo AP automático", CONFIG_ALARM_WIFI_MAX_RETRIES);
-                        s_ap_mode = true;
+                        if (s_wifi_retry_count >= CONFIG_ALARM_WIFI_MAX_RETRIES && !s_ap_mode) {
+                            ESP_LOGI(TAG, "WiFi no disponible tras %d intentos, entrando en modo AP automático", CONFIG_ALARM_WIFI_MAX_RETRIES);
+                            s_ap_mode = true;
 #if CONFIG_ALARM_HAS_WIFI
-                        esp_wifi_disconnect();
-                        esp_wifi_stop();
+                            esp_wifi_disconnect();
+                            esp_wifi_stop();
 #endif
 #if CONFIG_ALARM_HAS_ETHERNET
-                        eth_deinit();
+                            eth_deinit();
 #endif
-                        s_eth_connected = false;
-                        esp_err_t ret_ap = web_config_start_ap(
-                            CONFIG_ALARM_WEB_AP_SSID,
-                            CONFIG_ALARM_WEB_AP_PASSWORD,
-                            CONFIG_ALARM_WEB_AP_CHANNEL);
-                        if (ret_ap == ESP_OK) {
-                            ESP_LOGI(TAG, "Modo AP automático iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
-                            /* Servidor web ya escucha en todas las interfaces (incluida AP 192.168.4.1) */
+                            s_eth_connected = false;
+                            esp_err_t ret_ap = web_config_start_ap(
+                                CONFIG_ALARM_WEB_AP_SSID,
+                                CONFIG_ALARM_WEB_AP_PASSWORD,
+                                CONFIG_ALARM_WEB_AP_CHANNEL);
+                            if (ret_ap == ESP_OK) {
+                                ESP_LOGI(TAG, "Modo AP automático iniciado: %s", CONFIG_ALARM_WEB_AP_SSID);
+                                /* Iniciar servidor web en modo AP */
 #if CONFIG_ALARM_HAS_WEB
-                            ESP_LOGI(TAG, "Servidor web activo en http://192.168.4.1");
+                                esp_err_t ret_ws = web_server_start(NULL);
+                                if (ret_ws == ESP_OK) {
+                                    ESP_LOGI(TAG, "Servidor web iniciado en modo AP (192.168.4.1)");
+                                } else {
+                                    ESP_LOGE(TAG, "Error iniciando servidor web: %s", esp_err_to_name(ret_ws));
+                                }
 #endif
-                        } else {
-                            ESP_LOGE(TAG, "Error iniciando AP automático: %s", esp_err_to_name(ret_ap));
-                            s_ap_mode = false;
+                            } else {
+                                ESP_LOGE(TAG, "Error iniciando AP automático: %s", esp_err_to_name(ret_ap));
+                                s_ap_mode = false;
+                            }
                         }
-                    }
 #endif
-                }
-            }
-            if (s_wifi_connected) {
-                /* Verificar que WiFi sigue conectado */
-                wifi_ap_record_t ap_info;
-                if (esp_wifi_sta_get_ap_info(&ap_info) != ESP_OK) {
-                    s_wifi_connected = false;
-                    ESP_LOGW(TAG, "WiFi STA desconectado, reintentando...");
+                    }
+                } else {
+                    /* Ya hay netif STA, verificar si está conectado */
+                    wifi_ap_record_t ap_info;
+                    if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK) {
+                        s_wifi_connected = true;
+                        s_wifi_retry_count = 0;
+                    } else {
+                        s_wifi_connected = false;
+                        ESP_LOGW(TAG, "WiFi STA desconectado, reintentando...");
+                    }
                 }
             }
 #endif
