@@ -59,8 +59,8 @@ esp_err_t api_websocket_handler(httpd_req_t *req);
 // OTA
 esp_err_t api_ota_update(httpd_req_t *req);
 
-// Static files
-esp_err_t api_serve_static(httpd_req_t *req);
+// Embedded HTML page
+esp_err_t api_serve_page(httpd_req_t *req);
 
 void api_set_boot_time(uint32_t time);
 

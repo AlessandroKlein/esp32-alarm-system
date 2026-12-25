@@ -46,6 +46,7 @@ static const httpd_uri_t s_uri_handlers[] = {
     {.uri = "/api/ota", .method = HTTP_POST, .handler = api_ota_update, .user_ctx = NULL},
     
     // API endpoints
+    {.uri = "/", .method = HTTP_GET, .handler = api_serve_page, .user_ctx = NULL},
     {.uri = "/*", .method = HTTP_GET, .handler = api_serve_page, .user_ctx = NULL},
 };
 

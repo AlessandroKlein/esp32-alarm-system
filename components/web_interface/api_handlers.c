@@ -1164,7 +1164,7 @@ static const char *INDEX_HTML =
 "loadDashboard();"
 "</script>"
 "</body>"
-"</html>;"
+"</html>";
 
 esp_err_t api_serve_page(httpd_req_t *req)
 {

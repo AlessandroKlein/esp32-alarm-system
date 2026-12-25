@@ -83,8 +83,8 @@ static void network_priority_loop(void);
 
 void app_main(void)
 {
-    // Initialize task watchdog (silent, no panic on timeout)
-    esp_task_wdt_init(CONFIG_ALARM_WDT_TIMEOUT_MS / 1000, false);
+    // Task watchdog already initialized by ESP-IDF core; no need to re-init
+    // to avoid "TWDT already initialized" warning
 
     s_ap_started = false;
     ESP_LOGI(TAG, "Starting ESP32 Alarm System");
