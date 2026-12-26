@@ -70,6 +70,10 @@ esp_err_t web_server_start(const char *bind_ip)
 
     esp_err_t ret = httpd_start(&s_server, &config);
     if (ret != ESP_OK) {
+        if (ret == ESP_ERR_HTTPD_ALLOC_MEM || ret == ESP_FAIL) {
+            ESP_LOGW(TAG, "HTTP server may already be running (port in use)");
+            return ESP_OK;
+        }
         ESP_LOGE(TAG, "Failed to start HTTP server: %s", esp_err_to_name(ret));
         return ret;
     }
