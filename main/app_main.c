@@ -39,7 +39,7 @@
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "nvs_config.h"
-#include "web_config.h"
+#include "api_handlers.h"
 #include "esp_spiffs.h"
 
 static const char *TAG = "app_main";
@@ -118,6 +118,11 @@ void app_main(void)
         abort();
     }
 
+    // Task Watchdog is already initialized by ESP-IDF (CONFIG_ESP_TASK_WDT_INIT=y)
+    // Just subscribe idle tasks
+    esp_task_wdt_add(xTaskGetIdleTaskHandleForCPU(0));
+    esp_task_wdt_add(xTaskGetIdleTaskHandleForCPU(1));
+
     // Initialize storage (NVS + LittleFS)
     ESP_ERROR_CHECK(nvs_config_init());
     ESP_ERROR_CHECK(log_buffer_init());
@@ -146,6 +151,24 @@ void app_main(void)
         ESP_LOGI(TAG, "No hay .env o credenciales ya en NVS, intentando NVS...");
     }
 
+    // Crear usuario administrador por defecto si no existen usuarios, o actualizar permisos
+    user_config_t chk_user;
+    if (nvs_load_user(1, &chk_user) != ESP_OK) {
+        user_config_t admin = {0};
+        admin.user_id = 1;
+        strncpy(admin.name, "admin", sizeof(admin.name) - 1);
+        admin.permissions = 0x3F; // todos los permisos: desarmar+armar+bypass+config+admin (bit 5 = admin)
+        admin.enabled = true;
+        admin.created_at = rtc_get_unix_time();
+        nvs_save_user(1, &admin);
+        ESP_LOGI(TAG, "Usuario administrador por defecto creado (id=1, name=admin)");
+    } else if ((chk_user.permissions & 0x20) == 0) {
+        // Update admin user to include admin permission (bit 5)
+        chk_user.permissions |= 0x20;
+        nvs_save_user(1, &chk_user);
+        ESP_LOGI(TAG, "Usuario administrador actualizado con permiso admin (bit 5)");
+    }
+
     // Load saved alarm state from NVS
     alarm_state_t saved_state;
     if (nvs_load_alarm_state(&saved_state) == ESP_OK) {
@@ -158,6 +181,9 @@ void app_main(void)
 
     // Initialize RTC
     ESP_ERROR_CHECK(rtc_driver_init());
+
+    // Set boot time for uptime calculation in web API
+    api_set_boot_time(rtc_get_unix_time());
     
     // Initialize power monitoring
     ESP_ERROR_CHECK(power_monitor_init());
@@ -307,6 +333,7 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create alarm_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core1_alarm_task);
 #endif
 
 #if CONFIG_ALARM_HAS_SENSOR_INTERFACE
@@ -324,6 +351,7 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create sensor_poll_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core1_sensor_poll_task);
 #endif
 
 #if CONFIG_ALARM_HAS_WATCHDOG
@@ -341,6 +369,7 @@ esp_err_t core1_task_init(void)
         ESP_LOGE(TAG, "Failed to create watchdog_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core1_watchdog_task);
 #endif
 
     ESP_LOGI(TAG, "Core 1 tasks started");
@@ -366,6 +395,7 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create network_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core0_network_task);
 #endif
 
 #if CONFIG_ALARM_HAS_WEB
@@ -383,6 +413,7 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create web_server_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core0_web_server_task);
 #endif
 
 #if CONFIG_ALARM_HAS_STORAGE
@@ -400,6 +431,7 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create storage_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core0_storage_task);
 #endif
 
 #if CONFIG_ALARM_HAS_RTC
@@ -417,6 +449,7 @@ esp_err_t core0_task_init(void)
         ESP_LOGE(TAG, "Failed to create rtc_sync_task");
         return ESP_FAIL;
     }
+    esp_task_wdt_add(s_core0_rtc_sync_task);
 #endif
 
     ESP_LOGI(TAG, "Core 0 tasks started");
@@ -765,11 +798,8 @@ void core0_web_server_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "Web server task started on Core %d", xPortGetCoreID());
     
-    /* Iniciar servidor web en todas las interfaces disponibles */
-    esp_err_t ret_ws = web_server_start(NULL);
-    if (ret_ws != ESP_OK) {
-        ESP_LOGE(TAG, "Web server failed to start: %s", esp_err_to_name(ret_ws));
-    }
+    // Web server is started by network_priority_loop() when network connects
+    // This task just feeds the watchdog and can handle cleanup
 
     TickType_t last_wake = xTaskGetTickCount();
     const TickType_t period = pdMS_TO_TICKS(100);
@@ -813,15 +843,18 @@ void core0_storage_task(void *pvParameters)
 void core0_rtc_sync_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "RTC sync task started on Core %d", xPortGetCoreID());
-    
-    // Initial sync
-    rtc_sync_ntp();
 
     TickType_t last_wake = xTaskGetTickCount();
-    const TickType_t period = pdMS_TO_TICKS(CONFIG_ALARM_RTC_SYNC_INTERVAL_HOURS * 3600 * 1000);
+    const TickType_t period = pdMS_TO_TICKS(10000); // 10 seconds (must be < watchdog timeout of 30s)
+    const TickType_t sync_period = pdMS_TO_TICKS(CONFIG_ALARM_RTC_SYNC_INTERVAL_HOURS * 3600 * 1000);
+    TickType_t last_sync = 0; // Force initial sync on first loop iteration
 
     while (1) {
-        rtc_sync_ntp();
+        TickType_t now = xTaskGetTickCount();
+        if (now - last_sync >= sync_period) {
+            rtc_sync_ntp();
+            last_sync = now;
+        }
         
         esp_task_wdt_reset();
         vTaskDelayUntil(&last_wake, period);

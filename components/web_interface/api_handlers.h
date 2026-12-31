@@ -6,10 +6,17 @@
 
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "esp_wifi.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+typedef enum {
+    WEB_ACCESS_AP_ONLY    = 0,
+    WEB_ACCESS_ETH_ONLY   = 1,
+    WEB_ACCESS_BOTH       = 2,
+} web_access_mode_t;
 
 // State
 esp_err_t api_get_state(httpd_req_t *req);
@@ -31,6 +38,13 @@ esp_err_t api_get_logs(httpd_req_t *req);
 // Config
 esp_err_t api_get_config(httpd_req_t *req);
 esp_err_t api_post_config(httpd_req_t *req);
+esp_err_t api_post_access(httpd_req_t *req);
+esp_err_t api_get_config_backup(httpd_req_t *req);
+esp_err_t api_post_config_restore(httpd_req_t *req);
+esp_err_t api_get_wifi(httpd_req_t *req);
+esp_err_t api_post_wifi_ap(httpd_req_t *req);
+esp_err_t api_post_wifi_sta(httpd_req_t *req);
+esp_err_t api_get_access(httpd_req_t *req);
 
 // Expansors
 esp_err_t api_get_expansors(httpd_req_t *req);
@@ -63,6 +77,16 @@ esp_err_t api_ota_update(httpd_req_t *req);
 esp_err_t api_serve_page(httpd_req_t *req);
 
 void api_set_boot_time(uint32_t time);
+
+// Web Config functions
+web_access_mode_t web_config_get_access_mode(void);
+wifi_mode_t web_config_get_wifi_mode(void);
+bool web_config_is_access_allowed(bool from_ap, bool from_ethernet);
+esp_err_t web_config_start_ap(const char *ssid, const char *password, uint8_t channel);
+esp_err_t web_config_stop_ap(void);
+esp_err_t web_config_load_wifi_from_env(void);
+const char *web_config_get_ap_ssid(void);
+const char *web_config_get_ap_password(void);
 
 #ifdef __cplusplus
 }

@@ -14,6 +14,7 @@
 #include <sys/time.h>
 #include "config_master.h"
 #include "lwip/apps/sntp.h"
+#include "esp_task_wdt.h"
 static const char *TAG = "rtc_drv";
 
 static rtc_driver_t *s_current_driver = NULL;
@@ -228,6 +229,10 @@ esp_err_t rtc_sync_ntp(void)
         if (timeinfo.tm_year > (2020 - 1900)) {
             break;
         }
+        // Feed task watchdog if available
+        #if CONFIG_ESP_TASK_WDT_EN
+        esp_task_wdt_reset();
+        #endif
     }
     
     time_t now = 0;
